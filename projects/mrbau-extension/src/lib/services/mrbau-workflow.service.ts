@@ -593,6 +593,7 @@ export class MrbauWorkflowService {
       {
         query.filterQueries?.push({ query: `
         ((=TYPE:"mrba:order" OR =TYPE:"mrba:invoice" OR =TYPE:"mrba:orderNegotiationProtocol") AND (=mrba:costCarrierNumber:"${node.properties['mrba:costCarrierNumber']}" OR =mrba:costCarrierNumber:"0000"))
+        OR (=TYPE:"mrba:contractGuarantee" AND (=mrba:costCarrierNumber:"${node.properties['mrba:costCarrierNumber']}" OR =mrba:costCarrierNumber:"0000"))
         OR (=TYPE:"mrba:frameworkContract" AND cm:created:[NOW/DAY-1095DAYS TO NOW/DAY+1DAY])
         OR (=TYPE:"mrba:deliveryNote" AND (=mrba:costCarrierNumber:"${node.properties['mrba:costCarrierNumber']}" OR =mrba:costCarrierNumber:"0000") AND (!ASPECT:"mrba:referencedDeliveryNote" OR =mrba:deliveryNoteBeingReferencedCount:0))
         `}); // date interval NOT SUPPORTED WITH TMDQ

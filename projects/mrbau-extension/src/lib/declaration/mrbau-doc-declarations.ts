@@ -165,6 +165,8 @@ export const enum EMRBauDocumentCategory {
 
 export const DocumentTypeFormOptionsBase : ISelectFormOptions[] = [
   {value: 'mrba:archiveDocument', label: 'Beleg'},
+  {value: 'mrba:contractDocument', label: 'Vertragsdokument'},
+  {value: 'mrba:guarantee', label: 'Garantie'},
 ]
 export const DocumentTypeFormOptions : ISelectFormOptions[] = [
   {value: 'mrba:offer', label: 'Angebot'},
@@ -176,7 +178,7 @@ export const DocumentTypeFormOptions : ISelectFormOptions[] = [
   {value: 'mrba:invoiceReviewSheet', label: 'Rechnungsprüfblatt'},
   {value: 'mrba:miscellaneousDocument', label: 'Sonstiger Beleg'},
 
-  {value: 'mrba:contractDocument', label: 'Vertragsdokument'},
+
   {value: 'mrba:rentContract', label: 'Mietvertrag'},
   {value: 'mrba:contractCancellationWaiver', label: 'Kündigungsverzicht'},
   {value: 'mrba:maintenanceContract', label: 'Wartungsvertrag'},
@@ -188,7 +190,7 @@ export const DocumentTypeFormOptions : ISelectFormOptions[] = [
   {value: 'mrba:miscellaneousContractDocument', label: 'Sonstiger Vertrag'},
 
   {value: 'mrba:monition', label: 'Mahnung'},
-  {value: 'mrba:guarantee', label: 'Garantie'},
+
   {value: 'mrba:liabilityEscrow', label: 'Haftrücklass'},
   {value: 'mrba:financialRetention', label: 'Deckungsrücklass'},
   {value: 'mrba:contractGuarantee', label: 'Erfüllungsgarantie'},
