@@ -3,6 +3,8 @@ import { EMRBauTaskStatus } from '../mrbau-task-declarations';
 import type { IMRBauTaskStatusAndUser } from '../mrbau-task-declarations';
 import { EMRBauDocumentCategory, EMRBauOrganisationPositionTypes, OrganisationPositionTypes } from './mrbau-doc-enums';
 import type { IMRBauDocumentType, IMRBauWorkflowState, MRBauWorkflowStateCallbackData } from './mrbau-doc-interfaces';
+import { createStandardWorkflow } from './mrbau-standard-workflows';
+import { createContractDocTypes } from './types/contracts.doc-types';
 import { createArchiveDocumentDocType } from './types/archive-document.doc-type';
 import { createOfferDocType } from './types/offer.doc-type';
 import { createOrderDocType } from './types/order.doc-type';
@@ -19,7 +21,6 @@ import { createLiabilityEscrowDocType } from './types/liability-escrow.doc-type'
 import { createFinancialRetentionDocType } from './types/financial-retention.doc-type';
 import { createContractGuaranteeDocType } from './types/contract-guarantee.doc-type';
 import { createNoteDocumentDocType } from './types/note-document.doc-type';
-import { createContractDefaultWorkflowDefinition, createContractDocTypes } from './types/contracts.doc-types';
 
 // ARCHIVE MODEL
 export class MrbauArchiveModel {
@@ -123,7 +124,7 @@ export class MrbauArchiveModel {
     createNoteDocumentDocType(this),
   ];
 
-  readonly CONTRACT_DEFAULT_WORKFLOW_DEFINITION : {states: IMRBauWorkflowState[] | null} = createContractDefaultWorkflowDefinition(this);
+  readonly CONTRACT_DEFAULT_WORKFLOW_DEFINITION : {states: IMRBauWorkflowState[] | null} = createStandardWorkflow(this);
 
   readonly mrbauContracts : IMRBauDocumentType[] = createContractDocTypes(this);
 

@@ -1,11 +1,10 @@
-import { EMRBauDuplicateResolveResult } from '../../../form/mrbau-formly-duplicated-document.component';
 import { EMRBauTaskStatus } from '../../mrbau-task-declarations';
-import type { IMRBauTaskStatusAndUser } from '../../mrbau-task-declarations';
 import type { MrbauArchiveModel } from '../mrbau-archive-model';
 import { DocumentCategoryGroups, EMRBauDocumentCategory, EMRBauDocumentCategoryGroup } from '../mrbau-doc-enums';
 import type { IDocumentCategoryGroupData } from '../mrbau-doc-enums';
 import { METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
-import type { IMRBauDocumentType, MRBauWorkflowStateCallbackData } from '../mrbau-doc-interfaces';
+import type { IMRBauDocumentType } from '../mrbau-doc-interfaces';
+import { duplicateCheckStep, duplicateResolveStep, finishedStep, isAuftraggeberDocument, linkDocumentsStep, step, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
 
 export function createLiabilityEscrowDocType(model: MrbauArchiveModel): IMRBauDocumentType {
   return {
@@ -16,100 +15,18 @@ export function createLiabilityEscrowDocType(model: MrbauArchiveModel): IMRBauDo
     folder: "09 Garantien",
     group : DocumentCategoryGroups.get(EMRBauDocumentCategoryGroup.BILLS) as IDocumentCategoryGroupData,
     mrbauWorkflowDefinition: {states : [
-      {state : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1,
-        nextState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_LINK_DOCUMENTS})),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1}))},
-      {state : EMRBauTaskStatus.STATUS_LINK_DOCUMENTS,
-        nextState : (data) => new Promise<IMRBauTaskStatusAndUser>((resolve, reject) => {
-          model.mrbauWorkflowService.createAssociationsForProposedDocuments(data as MRBauWorkflowStateCallbackData)
-          .then( () =>
-          {
-            resolve({state:EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2});
-          })
-          .catch( (error) => reject(error))
-          }),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1})),},
-      {state : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2,
-        nextState : (data) => new Promise<IMRBauTaskStatusAndUser>((resolve, reject) => {
-          let invoiceIsER = model.isAuftraggeber(data?.taskDetailNewDocument.taskNode!.properties['mrba:organisationPosition']);
-          let nextState = invoiceIsER ? EMRBauTaskStatus.STATUS_FORMAL_REVIEW : EMRBauTaskStatus.STATUS_ALL_SET;
-          model.mrbauWorkflowService.performDuplicateCheck(data as MRBauWorkflowStateCallbackData)
-          .then( (duplicatedData) =>
-          {
-            resolve( duplicatedData ? {state:EMRBauTaskStatus.STATUS_DUPLICATE} : {state:nextState});
-          })
-          .catch( (error) => reject(error))
-        }),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_LINK_DOCUMENTS})),
-        onEnterAction : (data) => model.mrbauWorkflowService.cloneMetadataFromLinkedDocuments(data as MRBauWorkflowStateCallbackData)
-      },
-      {state : EMRBauTaskStatus.STATUS_DUPLICATE,
-        nextState : (data) => new Promise<IMRBauTaskStatusAndUser>((resolve, reject) => {
-          let invoiceIsER = model.isAuftraggeber(data?.taskDetailNewDocument.taskNode!.properties['mrba:organisationPosition']);
-          let nextState = invoiceIsER ? EMRBauTaskStatus.STATUS_FORMAL_REVIEW : EMRBauTaskStatus.STATUS_ALL_SET
-          model.mrbauWorkflowService.resolveDuplicateIssue(data as MRBauWorkflowStateCallbackData)
-          .then( (result) =>
-          {
-            let newState = EMRBauTaskStatus.STATUS_DUPLICATE;
-            result;nextState;
-            switch (result)
-            {
-              case EMRBauDuplicateResolveResult.IGNORE: newState = nextState; break;
-              case EMRBauDuplicateResolveResult.DELETE_SUCCESS: newState = EMRBauTaskStatus.STATUS_FINISHED;break
-              case EMRBauDuplicateResolveResult.DELETE_CANCEL: newState = EMRBauTaskStatus.STATUS_DUPLICATE;break;
-              case EMRBauDuplicateResolveResult.NEW_VERSION: newState = nextState;break;
-            }
-            resolve({state:newState});
-          })
-          .catch( (error) => reject(error))
-        }),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2})),
-      },
-      {state : EMRBauTaskStatus.STATUS_FORMAL_REVIEW,
-        nextState : (data) => new Promise<IMRBauTaskStatusAndUser>((resolve, reject) => {
-          model.mrbauWorkflowService.getNewUserWithDialog(data as MRBauWorkflowStateCallbackData, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION)
-          .then( (userName) => {
-            resolve({state:EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION,userName:userName}); })
-          .catch( (error) => reject(error))
-        }),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2})),
-      },
-      {state : EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION,
-        nextState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_INVOICE_REVIEW})),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_FORMAL_REVIEW})),
-        onEnterAction : (data) => model.mrbauWorkflowService.invoiceVerificationPrefillValues(data as MRBauWorkflowStateCallbackData)
-      },
-      {state : EMRBauTaskStatus.STATUS_INVOICE_REVIEW,
-        nextState : (data) => new Promise<IMRBauTaskStatusAndUser>((resolve, reject) => {
-          model.mrbauWorkflowService.getNewElevatedUserWithDialog(data as MRBauWorkflowStateCallbackData, EMRBauTaskStatus.STATUS_FINAL_APPROVAL)
-          .then( (userName) => {resolve({state:EMRBauTaskStatus.STATUS_FINAL_APPROVAL, userName:userName}); })
-          .catch( (error) => { reject(error)})
-        }),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION})),
-      },
-      {state : EMRBauTaskStatus.STATUS_FINAL_APPROVAL,
-        nextState : (data) => new Promise<IMRBauTaskStatusAndUser>((resolve, reject) => {
-          model.mrbauWorkflowService.getNewUserWithDialog(data as MRBauWorkflowStateCallbackData, EMRBauTaskStatus.STATUS_ACCOUNTING)
-          .then( (userName) => { resolve({state:EMRBauTaskStatus.STATUS_ACCOUNTING, userName: userName}); })
-          .catch( (error) => reject(error))
-        }),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION})),
-      },
-      {state : EMRBauTaskStatus.STATUS_ACCOUNTING,
-        nextState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_ALL_SET})),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION})),
-      },
-      {state : EMRBauTaskStatus.STATUS_ALL_SET,
-        nextState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_FINISHED})),
-        prevState : (data) => new Promise<IMRBauTaskStatusAndUser>(resolve => {
-          let invoiceIsER = model.isAuftraggeber(data?.taskDetailNewDocument.taskNode!.properties['mrba:organisationPosition']);
-          let prev = invoiceIsER ? EMRBauTaskStatus.STATUS_ACCOUNTING : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2
-          resolve({state:prev})
-          }
-          )},
-      {state : EMRBauTaskStatus.STATUS_FINISHED,
-        nextState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_FINISHED})),
-        prevState : () => new Promise<IMRBauTaskStatusAndUser>(resolve => resolve({state:EMRBauTaskStatus.STATUS_ALL_SET}))},
+      step(EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1, EMRBauTaskStatus.STATUS_LINK_DOCUMENTS, EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1),
+      linkDocumentsStep(model, EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2, EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1),
+      // Auftraggeber documents continue with the review workflow
+      duplicateCheckStep(model, (data) => isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_FORMAL_REVIEW : EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_LINK_DOCUMENTS),
+      duplicateResolveStep(model, (data) => isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_FORMAL_REVIEW : EMRBauTaskStatus.STATUS_ALL_SET),
+      step(EMRBauTaskStatus.STATUS_FORMAL_REVIEW, withNewUser(model, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION), EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2),
+      step(EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION, EMRBauTaskStatus.STATUS_INVOICE_REVIEW, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, (data) => model.mrbauWorkflowService.invoiceVerificationPrefillValues(data)),
+      step(EMRBauTaskStatus.STATUS_INVOICE_REVIEW, withNewElevatedUser(model, EMRBauTaskStatus.STATUS_FINAL_APPROVAL), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
+      step(EMRBauTaskStatus.STATUS_FINAL_APPROVAL, withNewUser(model, EMRBauTaskStatus.STATUS_ACCOUNTING), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
+      step(EMRBauTaskStatus.STATUS_ACCOUNTING, EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
+      step(EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_FINISHED, async (data) => ({ state: isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_ACCOUNTING : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2 })),
+      finishedStep(),
     ]},
     mrbauFormDefinitions : {
       'STATUS_METADATA_EXTRACT_1' : {
