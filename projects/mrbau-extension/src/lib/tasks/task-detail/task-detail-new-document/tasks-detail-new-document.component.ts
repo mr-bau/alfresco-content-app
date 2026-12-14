@@ -426,7 +426,7 @@ export class TasksDetailNewDocumentComponent implements OnInit, AfterViewChecked
     .catch((error) => {
       console.log(error);
       this.finishLoading();
-      this.notificationService.showError('Fehler: '+error);
+      this.notificationService.showError('Fehler: '+this.mrbauCommonService.getErrorMessage(error));
     });
   }
 

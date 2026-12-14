@@ -51,7 +51,7 @@ export class MrbauActionService {
         this.notificationService.showInfo('OCR wurde erfolgreich gestartet ...');
       })
       .catch(error => {
-        this.notificationService.showError('OCR Fehler: '+error);
+        this.notificationService.showError('OCR Fehler: '+this.mrbauCommonService.getErrorMessage(error));
       });
     });
   }
@@ -62,7 +62,7 @@ export class MrbauActionService {
       this.notificationService.showInfo('OCR wurde erfolgreich gestartet ...');
     })
     .catch(error => {
-      this.notificationService.showError('OCR Fehler: '+error);
+      this.notificationService.showError('OCR Fehler: '+this.mrbauCommonService.getErrorMessage(error));
     });
   }
 

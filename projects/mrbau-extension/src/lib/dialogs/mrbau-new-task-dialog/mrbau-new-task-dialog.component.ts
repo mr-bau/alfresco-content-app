@@ -165,7 +165,7 @@ export class MrbauNewTaskDialogComponent extends MrbauBaseDialogComponent implem
         })
         .catch((error) => {
           //console.log(error);
-          this.notificationService.showError('Fehler: '+error);
+          this.notificationService.showError('Fehler: '+this.mrbauCommonService.getErrorMessage(error));
         });
     }
   }

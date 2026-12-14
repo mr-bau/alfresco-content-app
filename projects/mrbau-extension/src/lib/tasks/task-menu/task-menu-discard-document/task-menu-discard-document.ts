@@ -80,7 +80,7 @@ export class TaskMenuDiscardDocumentComponent {
       }
     }
     catch (error : any) {
-      this.notificationService.showError(error);
+      this.notificationService.showError(this.mrbauCommonService.getErrorMessage(error));
     }
   }
 
@@ -103,7 +103,7 @@ export class TaskMenuDiscardDocumentComponent {
         console.log(result);
       }
     } catch(error:any) {
-      this.notificationService.showError(error);
+      this.notificationService.showError(this.mrbauCommonService.getErrorMessage(error));
     };
   }
 

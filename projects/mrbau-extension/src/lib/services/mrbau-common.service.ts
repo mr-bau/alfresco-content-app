@@ -299,8 +299,48 @@ export class MrbauCommonService {
     this.notificationService.showInfo(message);
   }
 
-  showError(message:string) {
-    this.notificationService.showError(message);
+  /** Shows an error message. Accepts a message string or an error object (e.g. an Alfresco API error). */
+  showError(error: unknown) {
+    this.notificationService.showError(this.getErrorMessage(error));
+  }
+
+  /**
+   * Converts an error into a readable message.
+   * NotificationService.showError() only accepts strings - passing an error object fails silently in the translation service.
+   */
+  getErrorMessage(error: unknown): string {
+    if (typeof error === 'string') {
+      return error;
+    }
+    if (error == null) {
+      return 'Unbekannter Fehler';
+    }
+    const err = error as { status?: number; message?: unknown };
+    const message = typeof err.message === 'string' ? err.message : undefined;
+    let statusCode = err.status;
+    let briefSummary: string | undefined;
+    try {
+      // Alfresco API errors contain the JSON response body in the message
+      const errObj = JSON.parse(message ?? '');
+      statusCode = errObj?.error?.statusCode ?? statusCode;
+      briefSummary = errObj?.error?.briefSummary;
+    } catch {
+      // message is not a JSON response body
+    }
+    if (statusCode === 403) {
+      return 'Keine ausreichende Berechtigung für diese Aktion.';
+    }
+    if (briefSummary) {
+      return briefSummary;
+    }
+    if (message) {
+      return message;
+    }
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return String(error);
+    }
   }
 
   updateTaskStatus(nodeId: string, status : EMRBauTaskStatus, newUserId?: string) :  Promise<NodeEntry>

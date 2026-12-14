@@ -147,7 +147,7 @@ export class MrbauInboxAssignDialogComponent extends MrbauBaseDialogComponent im
     .then(() => this.doNotify())
     .catch((error) => {
       //console.log(error);
-      this.notificationService.showError('Fehler: '+error);
+      this.notificationService.showError('Fehler: '+this.mrbauCommonService.getErrorMessage(error));
     });
   }
 

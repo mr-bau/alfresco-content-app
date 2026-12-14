@@ -79,8 +79,23 @@ export class TaskMenuDelegateComponent {
 
     try
     {
-      await this.mrbauCommonService.addComment(commentNodeId, model.comment);
-      const nodeEntry = await this.mrbauCommonService.updateNode(this.task.id, nodeBodyUpdate);
+      // The comment has to be added before the update: the backend revokes the editor/contributor
+      // permissions of the previous assignee on the task when the assigned user changes.
+      const comment = await this.mrbauCommonService.addComment(commentNodeId, model.comment);
+      let nodeEntry;
+      try
+      {
+        nodeEntry = await this.mrbauCommonService.updateNode(this.task.id, nodeBodyUpdate);
+      }
+      catch (updateError)
+      {
+        // delegation failed - remove the comment again, keep the original error if that fails too
+        if (comment?.id != null)
+        {
+          await this.mrbauCommonService.deleteComment(commentNodeId, String(comment.id)).catch(() => undefined);
+        }
+        throw updateError;
+      }
       this.task.assignedUserName = newUser;
       this.task.updateWithNodeData(nodeEntry.entry);
       this.taskChangeEvent.emit({task : this.task, queryTasks : true});
@@ -88,7 +103,7 @@ export class TaskMenuDelegateComponent {
     }
     catch(err:any)
     {
-      this.notificationService.showError(err);
+      this.notificationService.showError(this.mrbauCommonService.getErrorMessage(err));
     };
   }
 }

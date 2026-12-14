@@ -50,7 +50,7 @@ export class TaskMenuDeleteComponent {
     }
     catch(error:any) {
       console.log(error);
-      this.notificationService.showError(''+error);
+      this.notificationService.showError(this.mrbauCommonService.getErrorMessage(error));
     };
   }
 }

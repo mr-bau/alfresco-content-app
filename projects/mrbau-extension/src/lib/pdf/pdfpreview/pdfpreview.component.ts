@@ -154,7 +154,7 @@ export class PdfpreviewComponent implements OnInit, CanComponentDeactivate {
           return true;
         } catch (error) {
           console.log(error);
-          this.mrbauCommonService.showError('Fehler beim Upload: '+error);
+          this.mrbauCommonService.showError('Fehler beim Upload: '+this.mrbauCommonService.getErrorMessage(error));
         }
       }
       else {

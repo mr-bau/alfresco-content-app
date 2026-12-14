@@ -82,7 +82,7 @@ export class TaskMenuFinishnowComponent {
       this.taskChangeEvent.emit({task : this.task, queryTasks : true});
     } catch(err:any) {
         //this.errorMessage = err;
-        this.notificationService.showError(err);
+        this.notificationService.showError(this.mrbauCommonService.getErrorMessage(err));
     }
   }
 }
