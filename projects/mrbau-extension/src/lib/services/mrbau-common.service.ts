@@ -327,11 +327,25 @@ export class MrbauCommonService {
     } catch {
       // message is not a JSON response body
     }
+    // HttpErrorResponse: response body in "error" (ACS error, mysql app { message } or express-validator errors [])
+    let bodyMessage: string | undefined;
+    const body = (error as { error?: unknown }).error;
+    if (Array.isArray(body) && body.length > 0) {
+      bodyMessage = 'Ungültige Eingabe: ' + body.map((e) => e?.path ?? e?.param ?? '?').join(', ');
+    } else if (body && typeof body === 'object') {
+      const bodyObj = body as { message?: unknown; error?: { statusCode?: number; briefSummary?: string } };
+      statusCode = bodyObj.error?.statusCode ?? statusCode;
+      briefSummary = briefSummary ?? bodyObj.error?.briefSummary;
+      bodyMessage = typeof bodyObj.message === 'string' && bodyObj.message ? bodyObj.message : undefined;
+    }
     if (statusCode === 403) {
       return 'Keine ausreichende Berechtigung für diese Aktion.';
     }
     if (briefSummary) {
       return briefSummary;
+    }
+    if (bodyMessage) {
+      return bodyMessage;
     }
     if (message) {
       return message;

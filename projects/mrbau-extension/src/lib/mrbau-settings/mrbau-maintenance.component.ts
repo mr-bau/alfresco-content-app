@@ -20,7 +20,7 @@ import { MatButtonModule } from '@angular/material/button';
   template: `
     <h2>Maintenance</h2>
     <div style="display:flex;gap:10px">
-      <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonTest()" matTooltip="Log Projects ohne Oberbauleiter">Log Projects w/o auditor2</button>
+      <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonTest()" matTooltip="Log Projects ohne Oberbauleiter">Log Projects w/o auditor2</button>
     </div>
   `,
   styleUrls: ['./mrbau-settings.component.scss'],

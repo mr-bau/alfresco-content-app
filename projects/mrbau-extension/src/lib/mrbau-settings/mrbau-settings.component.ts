@@ -10,60 +10,81 @@ import { MrbauArchiveModelService } from '../services/mrbau-archive-model.servic
 import { CommonModule } from '@angular/common';
 import { ShowNavbarOverlayComponent } from '@mrbau/mrbau-common';
 import { MrbauMaintenanceComponent } from './mrbau-maintenance.component';
+import { MrbauWorkflowRulesComponent } from './mrbau-workflow-rules.component';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatTabsModule } from '@angular/material/tabs';
 
 @Component({
   standalone: true,
   imports: [CommonModule,
     ShowNavbarOverlayComponent,
     MrbauMaintenanceComponent,
+    MrbauWorkflowRulesComponent,
     MatButtonModule, MatIconModule,
-    MatInputModule
+    MatInputModule,
+    MatTabsModule,
   ],
   selector: 'mrbau-settings',
   template: `
 
     <div id="main">
       <h1><mrbau-shownavbaroverlay/>Administration</h1>
-      <div *ngIf="isUserAllowed; else elseBlock">
-        <h2>Kunden/Lieferanten</h2>
-        <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonNewVendor()" matTooltip="Neue Firma anlegen">Neue Firma anlegen</button>
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonEditVendor()" matTooltip="Firma ändern">Firma ändern</button>
-        </div>
-        <h2>Projekte</h2>
-        <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonNewProject()" matTooltip="Neues Projekt anlegen">Neues Projekt anlegen</button>
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonEditProject()" matTooltip="Projekt ändern">Projekt ändern</button>
-        </div>
-        <h2>Aufgaben</h2>
-        <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonExportOpenTaks()" matTooltip="Neues Projekt anlegen">Offene Aufgaben Exportieren</button>
-        </div>
-      </div>
+      <mat-tab-group *ngIf="isUserAllowed; else elseBlock" class="mrbau-settings-tabs" animationDuration="0ms">
+        <mat-tab label="Firma & Projekte">
+          <div class="mrbau-settings-tab">
+            <h2>Kunden/Lieferanten</h2>
+            <div style="display:flex;gap:10px">
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonNewVendor()" matTooltip="Neue Firma anlegen">Neue Firma anlegen</button>
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonEditVendor()" matTooltip="Firma ändern">Firma ändern</button>
+            </div>
+            <h2>Projekte</h2>
+            <div style="display:flex;gap:10px">
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonNewProject()" matTooltip="Neues Projekt anlegen">Neues Projekt anlegen</button>
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonEditProject()" matTooltip="Projekt ändern">Projekt ändern</button>
+            </div>
+            <h2>Aufgaben</h2>
+            <div style="display:flex;gap:10px">
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonExportOpenTaks()" matTooltip="Neues Projekt anlegen">Offene Aufgaben Exportieren</button>
+            </div>
+          </div>
+        </mat-tab>
+        <mat-tab label="Regeln">
+          <!-- lazy: rules are loaded when the tab is opened -->
+          <ng-template matTabContent>
+            <div class="mrbau-settings-tab">
+              <mrbau-workflow-rules/>
+            </div>
+          </ng-template>
+        </mat-tab>
+        <mat-tab label="Gruppen">
+          <div class="mrbau-settings-tab">
+            <p class="mrbau-rules-hint">Noch keine Inhalte.</p>
+          </div>
+        </mat-tab>
+      </mat-tab-group>
 
       <div *ngIf="isUserAllowedMaintenance; else elseBlock">
         <h2>Zuständige Mitarbeiter Ändern</h2>
         <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonMassReplaceUserProject()" matTooltip="Mitarbeiter für alle Projekte ändern">Für Projekte ändern</button>
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonMassReplaceUserTasks()" matTooltip="Mitarbeiter für alle Aufgaben ändern (requires Admin)">Für Aufgaben ändern (ADMIN)</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceUserProject()" matTooltip="Mitarbeiter für alle Projekte ändern">Für Projekte ändern</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceUserTasks()" matTooltip="Mitarbeiter für alle Aufgaben ändern (requires Admin)">Für Aufgaben ändern (ADMIN)</button>
         </div>
         <mrbau-maintenance-tasks/>
         <h2>Test</h2>
         <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="massReplaceAuditor()" matTooltip="massReplaceAuditor">massReplaceAuditor</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="massReplaceAuditor()" matTooltip="massReplaceAuditor">massReplaceAuditor</button>
 
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="replaceCompanyInfo()" matTooltip="ReplaceCompanyInfo">ReplaceCompanyInfo</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="replaceCompanyInfo()" matTooltip="ReplaceCompanyInfo">ReplaceCompanyInfo</button>
 
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonMassReplaceSpecific()" matTooltip="Mass Replace Specific">Mass Replace Specific</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceSpecific()" matTooltip="Mass Replace Specific">Mass Replace Specific</button>
 
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonFixDocumentNameByCompanyProperty()" matTooltip="Fix Document Name By Company Property">Fix Document Name By Company Property</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonFixDocumentNameByCompanyProperty()" matTooltip="Fix Document Name By Company Property">Fix Document Name By Company Property</button>
 
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="patchTaskCategories()" matTooltip="Patch Task Categories">Patch Task Categories</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="patchTaskCategories()" matTooltip="Patch Task Categories">Patch Task Categories</button>
 <!--
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-primary" color="primary" (click)="buttonMovePausedDocuments()" matTooltip="Move Paused Documents">Move Paused Documents</button>
+          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMovePausedDocuments()" matTooltip="Move Paused Documents">Move Paused Documents</button>
 -->
         </div>
 
