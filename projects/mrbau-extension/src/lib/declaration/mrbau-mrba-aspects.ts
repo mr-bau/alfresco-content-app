@@ -69,6 +69,7 @@ export const AspectInvoiceDetails = {
   invoiceType : {key:"mrba:invoiceType", label:"Rechnungs-Typ", label_short: "Rechnungs-Typ"},
   partialInvoiceNumber : {key:"mrba:partialInvoiceNumber", label:"Teil-/Anzahlungsrechnung-Nummer (min=1, max=99)", label_short: "Teil-/Anzahlungsrechnung-Nummer"},
   accountingId : {key:"mrba:accountingId", label:"BMD Beleg Nr.", label_short: "BMD Beleg Nr."},
+  invoiceCategory : {key:"mrba:invoiceCategory", label:"Rechnungskategorie", label_short: "Rechnungskategorie"},
 } satisfies Record<string, IAspectDetailItem>;
 
 export const AspectAmountDetails = {

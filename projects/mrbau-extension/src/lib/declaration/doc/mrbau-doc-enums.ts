@@ -184,6 +184,22 @@ export const DocumentInvoiceTypes = new Map<number, IDocumentInvoiceTypeData>([
   [EMRBauInvoiceTypes.TEILRECHNUNG, {category: EMRBauInvoiceTypes.TEILRECHNUNG, label: "Teil-/Anzahlungsrechnung", value:"Teilrechnung"}],
 ]);
 
+export const enum EMRBauInvoiceCategory {
+  LIEFERANTENRECHNUNG = 0,
+  SUBUNTERNEHMERRECHNUNG = 1,
+  INTERNE_RECHNUNG = 2,
+}
+interface IDocumentInvoiceCategoryData {
+  category: EMRBauInvoiceCategory,
+  label: string,
+  value: string,
+}
+export const DocumentInvoiceCategories = new Map<number, IDocumentInvoiceCategoryData>([
+  [EMRBauInvoiceCategory.LIEFERANTENRECHNUNG, {category: EMRBauInvoiceCategory.LIEFERANTENRECHNUNG, label: "Lieferantenrechnung", value: "Lieferantenrechnung"}],
+  [EMRBauInvoiceCategory.SUBUNTERNEHMERRECHNUNG, {category: EMRBauInvoiceCategory.SUBUNTERNEHMERRECHNUNG, label: "Subunternehmerrechnung", value: "Subunternehmerrechnung"}],
+  [EMRBauInvoiceCategory.INTERNE_RECHNUNG, {category: EMRBauInvoiceCategory.INTERNE_RECHNUNG, label: "Interne Rechnung", value: "Interne Rechnung"}],
+]);
+
 export const enum EMRBauSigningStatusTypes {
   IN_ERSTELLUNG = 0,
   VERSENDET = 1,
@@ -220,3 +236,13 @@ export const MRBauVerifiedInboundInvoiceTypes = new Map<number, IMRBauVerifiedIn
   [EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG, {category: EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG, label :"Interne Rechnung", value : "Interne Rechnung"}],
   [EMRBauVerifiedInboundInvoiceType.GUTSCHRIFT, {category: EMRBauVerifiedInboundInvoiceType.GUTSCHRIFT, label :"Gutschrift", value : "Gutschrift"}],
 ]);
+
+/**
+ * True for internal invoices.
+ * New invoices use mrba:invoiceCategory. Invoices created before its introduction used the value "Interne Rechnung"
+ * of mrba:verifiedInboundInvoiceType - the value is kept for backwards compatibility, but can no longer be selected.
+ */
+export function isInternalInvoice(properties: { [key: string]: any } | null | undefined): boolean {
+  return properties?.['mrba:invoiceCategory'] == DocumentInvoiceCategories.get(EMRBauInvoiceCategory.INTERNE_RECHNUNG)?.value
+    || properties?.['mrba:verifiedInboundInvoiceType'] == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG)?.value;
+}

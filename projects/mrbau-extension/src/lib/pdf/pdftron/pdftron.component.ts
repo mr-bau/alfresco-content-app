@@ -10,7 +10,7 @@ import { ContentService } from '@alfresco/adf-content-services';
 import { NodeEntry } from '@alfresco/js-api';
 import { MatDialog } from '@angular/material/dialog';
 import { Observable } from 'rxjs';
-import { MRBauVerifiedInboundInvoiceTypes, EMRBauVerifiedInboundInvoiceType } from '../../declaration/mrbau-doc-declarations';
+import { MRBauVerifiedInboundInvoiceTypes, EMRBauVerifiedInboundInvoiceType, isInternalInvoice } from '../../declaration/mrbau-doc-declarations';
 import { IAspectDetailItem, AspectDeductionDetails, AspectRetentionDetails } from '../../declaration/mrbau-mrba-aspects';
 import { IFileSelectData } from '../../declaration/mrbau-task-declarations';
 import { CanComponentDeactivate } from '../../guards/pending-changes.interface';
@@ -41,6 +41,21 @@ interface ISVGData {
 
 interface IPatchFunction {
   (a: string): Promise<string>;
+}
+
+/**
+ * Text printed in the stamp instead of the payment conditions and dates, undefined for a regular bank transfer.
+ * Internal invoices are detected by mrba:invoiceCategory or by the legacy value of mrba:verifiedInboundInvoiceType.
+ */
+function getStampPaymentTypeText(properties: { [key: string]: any }): string | undefined {
+  if (isInternalInvoice(properties)) {
+    return MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG)!.value;
+  }
+  const value = properties['mrba:verifiedInboundInvoiceType'];
+  if (value && value.length > 0 && value != MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.UEBERWEISUNG)!.value) {
+    return value;
+  }
+  return undefined;
 }
 
 @Component({
@@ -416,11 +431,10 @@ export class PdftronComponent implements OnInit, AfterViewInit, OnChanges, CanCo
           props.push({name:'REVIEW_DAYS', value:review_days});
 
           let payment_conditions = ['','',''];
-          if (node!.entry.properties['mrba:verifiedInboundInvoiceType']
-              && node!.entry.properties['mrba:verifiedInboundInvoiceType'].length > 0
-              && node!.entry.properties['mrba:verifiedInboundInvoiceType'] != MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.UEBERWEISUNG)!.value) {
+          const paymentTypeText = getStampPaymentTypeText(node!.entry.properties);
+          if (paymentTypeText) {
             // Abbucher, intern,etc.
-            payment_conditions[0] = node!.entry.properties['mrba:verifiedInboundInvoiceType'];
+            payment_conditions[0] = paymentTypeText;
           }
           else
           {
@@ -448,11 +462,9 @@ export class PdftronComponent implements OnInit, AfterViewInit, OnChanges, CanCo
           props.push({name:'PAYMENT_CONDITIONS_2', value:payment_conditions[1]});
           props.push({name:'PAYMENT_CONDITIONS_3', value:payment_conditions[2]});
           let payment_dates = ['','',''];
-          if (node!.entry.properties['mrba:verifiedInboundInvoiceType']
-              && node!.entry.properties['mrba:verifiedInboundInvoiceType'].length > 0
-              && node!.entry.properties['mrba:verifiedInboundInvoiceType'] != MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.UEBERWEISUNG)!.value) {
+          if (paymentTypeText) {
             // Abbucher, intern,etc.
-            payment_dates[0] = node!.entry.properties['mrba:verifiedInboundInvoiceType'];
+            payment_dates[0] = paymentTypeText;
           }
           else
           {

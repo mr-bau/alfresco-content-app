@@ -237,6 +237,9 @@
               @if (item.properties['mrba:verifiedInboundInvoiceType']) {
               <br/>Zahlungsart: {{ item.properties['mrba:verifiedInboundInvoiceType'] }}
               }
+              @if (item.properties['mrba:invoiceCategory']) {
+              <br/>Rechnungskategorie: {{ item.properties['mrba:invoiceCategory'] }}
+              }
             </c-col></c-row>
             }
             @if (item.properties['mrba:documentTopic']) {

@@ -1,6 +1,6 @@
 import { EMRBauTaskStatus } from '../../mrbau-task-declarations';
 import type { MrbauArchiveModel } from '../mrbau-archive-model';
-import { DocumentCategoryGroups, EMRBauDocumentCategory, EMRBauDocumentCategoryGroup, EMRBauVerifiedInboundInvoiceType, MRBauVerifiedInboundInvoiceTypes } from '../mrbau-doc-enums';
+import { DocumentCategoryGroups, EMRBauDocumentCategory, EMRBauDocumentCategoryGroup, isInternalInvoice } from '../mrbau-doc-enums';
 import type { IDocumentCategoryGroupData } from '../mrbau-doc-enums';
 import { METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
 import type { IMRBauDocumentType } from '../mrbau-doc-interfaces';
@@ -35,10 +35,8 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
       duplicateResolveStep(model, (data) => isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_DEDUCTION_RATES : EMRBauTaskStatus.STATUS_ALL_SET),
       step(EMRBauTaskStatus.STATUS_DEDUCTION_RATES, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2, cloneMetadataOnEnter(model)),
       step(EMRBauTaskStatus.STATUS_FORMAL_REVIEW, async (data) => {
-        // Interne Rechnung has a different workflow
-        const isInternalInvoice = data?.taskDetailNewDocument.taskNode!.properties['mrba:verifiedInboundInvoiceType']
-          == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG)?.value;
-        const next = isInternalInvoice ? EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW : EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION;
+        // Interne Rechnung has a different workflow (mrba:invoiceCategory or legacy value of mrba:verifiedInboundInvoiceType)
+        const next = isInternalInvoice(data?.taskDetailNewDocument.taskNode!.properties) ? EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW : EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION;
         await model.mrbauWorkflowService.recalculateDueDate(data, EMRBauTaskStatus.STATUS_FORMAL_REVIEW);
         const userName = await model.mrbauWorkflowService.getNewUserWithDialog(data, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION);
         return { state: next, userName: userName };
@@ -72,6 +70,8 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
         formlyFieldConfigs: [
           'title_mrba_invoiceType',
           'element_mrba_invoiceType',
+          'title_mrba_invoiceCategory',
+          'element_mrba_invoiceCategory',
           'title_mrba_documentIdentityDetails',
           'aspect_mrba_documentIdentityDetails',
           'title_mrba_amountDetails_mrba_taxRate',
@@ -83,6 +83,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
         ],
         mandatoryRequiredProperties: [
           'mrba:invoiceType',
+          'mrba:invoiceCategory',
           'mrba:documentNumber',
           'mrba:documentDateValue',
           'mrba:netAmount',
@@ -116,6 +117,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
           'workflow_formal_review',
           'title_mrba_documentSummary',
           'label_group_invoiceType_archiveDate',
+          'label_group_invoiceCategory',
           'label_mrba_verifiedInboundInvoiceType',
           'label_group_netgrossPayment',
           'label_group_reviewDays',
@@ -138,6 +140,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
 
           'title_mrba_documentSummary_large',
           'label_group_invoiceType_archiveDate',
+          'label_group_invoiceCategory',
           'label_group_netgrossPayment',
           'title_mrba_costCarrierDetails',
           'aspect_mrba_costCarrierDetails',
@@ -170,6 +173,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
 
           'title_mrba_documentSummary',
           'label_group_invoiceType_archiveDate',
+          'label_group_invoiceCategory',
           'label_group_companyDetails',
           'label_group_costCarrierDetails',
           'label_group_reviewDays',
@@ -194,6 +198,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
 
           'title_mrba_documentSummary',
           'label_group_invoiceType_archiveDate',
+          'label_group_invoiceCategory',
           'label_group_companyDetails',
           'label_group_costCarrierDetails',
           'label_group_reviewDays',
@@ -221,6 +226,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
 
           'title_mrba_documentSummary',
           'label_group_invoiceType_archiveDate',
+          'label_group_invoiceCategory',
           'label_group_companyDetails',
           'label_group_costCarrierDetails',
           'label_group_reviewDays',
@@ -240,6 +246,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
           'label_mrba_verifiedInboundInvoiceType',
           'title_mrba_documentSummary',
           'label_group_invoiceType_archiveDate',
+          'label_group_invoiceCategory',
           'label_group_companyDetails',
           'label_group_costCarrierDetails',
         ],

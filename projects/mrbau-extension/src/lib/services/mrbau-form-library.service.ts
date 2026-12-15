@@ -8,7 +8,7 @@ import { MrbauConventionsService, ISelectFormOptions } from './mrbau-conventions
 import { MrbauArchiveModelService } from './mrbau-archive-model.service';
 import { of } from 'rxjs';
 import { germanParseFloat, REGEX_mrba_currencyIgnoreCharacters, REGEX_mrba_germanDecimalOneDecimalPlace, REGEX_mrba_germanDecimalTwoDecimalPlace, REGEX_mrba_taxRateIgnoreCharacters, REGEX_nonNegativeInt } from '../form/mrbau-formly-validators';
-import { EMRBauVerifiedInboundInvoiceType, MRBauVerifiedInboundInvoiceTypes } from '../declaration/mrbau-doc-declarations';
+import { EMRBauVerifiedInboundInvoiceType, isInternalInvoice, MRBauVerifiedInboundInvoiceTypes } from '../declaration/mrbau-doc-declarations';
 import { AspectDeductionDetails, AspectRetentionDetails } from '../declaration/mrbau-mrba-aspects';
 import { MrbauWorkflowService } from './mrbau-workflow.service';
 
@@ -60,11 +60,13 @@ export class MrbauFormLibraryService {
     return result;
   }
 
-  isVerifyDateDisabled(value:string) : boolean {
-    if (value && (value == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.ABBUCHER)?.value
-                  || value == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG)?.value
+  /** Verify and payment dates are not used for direct debits, credit notes and internal invoices. */
+  isVerifyDateDisabled(model: { [key: string]: any } | null | undefined) : boolean {
+    const value = model?.['mrba:verifiedInboundInvoiceType'];
+    if (isInternalInvoice(model)
+        || (value && (value == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.ABBUCHER)?.value
                   || value == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.GUTSCHRIFT)?.value
-                  ))
+                  )))
       return true;
     return false;
   }
@@ -878,12 +880,24 @@ export class MrbauFormLibraryService {
   {
     className: 'flex-2',
     key: 'mrba:invoiceType', //d:text mrba:germanDecimalTwoDecimalPlaces
-    type: 'select',
+    type: 'radio',
     defaultValue: this.mrbauConventionsService.getInvoiceTypeFormOptions()[0].value,
     props: {
       //appearance:"fill",
       label: 'Rechnungs-Typ auswählen',
       options: this.mrbauConventionsService.getInvoiceTypeFormOptions(),
+      required: true,
+    },
+  }
+
+  readonly mrba_invoiceCategory : FormlyFieldConfig =
+  {
+    className: 'flex-2',
+    key: 'mrba:invoiceCategory',
+    type: 'radio',
+    props: {
+      label: 'Rechnungskategorie auswählen',
+      options: this.mrbauConventionsService.getInvoiceCategoryFormOptions(),
       required: true,
     },
   }
@@ -1053,6 +1067,16 @@ export class MrbauFormLibraryService {
     fieldGroup: [
       this.mrba_invoiceType,
       this.mrba_partialInvoiceNumber
+    ],
+  };
+
+  readonly title_mrba_invoiceCategory : FormlyFieldConfig ={
+    template: '<span class="form-group-title">Rechnungskategorie</span>',
+  };
+  readonly element_mrba_invoiceCategory : FormlyFieldConfig = {
+    fieldGroupClassName: 'flex-container',
+    fieldGroup: [
+      this.mrba_invoiceCategory,
     ],
   };
 
@@ -1571,6 +1595,27 @@ export class MrbauFormLibraryService {
     },
   };
 
+  readonly label_mrba_invoiceCategory : FormlyFieldConfig = {
+    className: 'flex-2',
+    key: 'mrba:invoiceCategory',
+    type: 'mrbauFormlyLabel',
+    props: {
+      label: 'Rechnungskategorie',
+      readonly: true,
+    },
+  };
+
+  // hidden for invoices created before the introduction of mrba:invoiceCategory
+  readonly label_group_invoiceCategory : FormlyFieldConfig = {
+    fieldGroupClassName: 'flex-container',
+    fieldGroup: [
+      this.label_mrba_invoiceCategory,
+    ],
+    expressions: {
+      hide: "!model['mrba:invoiceCategory']",
+    },
+  };
+
   readonly label_mrba_partialInvoiceNumber : FormlyFieldConfig = {
     className: 'flex-1',
     key: 'mrba:partialInvoiceNumber',
@@ -1796,7 +1841,7 @@ export class MrbauFormLibraryService {
     },
     expressions: {
       'props.disabled': (field: FormlyFieldConfig) => {
-        const isDisabled = this.isVerifyDateDisabled(field.model['mrba:verifiedInboundInvoiceType']);
+        const isDisabled = this.isVerifyDateDisabled(field.model);
         if (isDisabled) {
           field.formControl?.setValue(undefined);
         }
@@ -1953,7 +1998,7 @@ export class MrbauFormLibraryService {
     hideExpression: (model) => model['mrba:earlyPaymentDiscountPercent1'] == null,
     expressions: {
       'props.disabled': (field: FormlyFieldConfig) => {
-        const isDisabled = this.isVerifyDateDisabled(field.model['mrba:verifiedInboundInvoiceType']);
+        const isDisabled = this.isVerifyDateDisabled(field.model);
         if (isDisabled) {
           field.formControl?.setValue(undefined);
         }
@@ -1974,7 +2019,7 @@ export class MrbauFormLibraryService {
     hideExpression: (model) => model['mrba:earlyPaymentDiscountPercent2'] == null,
     expressions: {
       'props.disabled': (field: FormlyFieldConfig) => {
-        const isDisabled = this.isVerifyDateDisabled(field.model['mrba:verifiedInboundInvoiceType']);
+        const isDisabled = this.isVerifyDateDisabled(field.model);
         if (isDisabled) {
           field.formControl?.setValue(undefined);
         }
@@ -2156,6 +2201,12 @@ export class MrbauFormLibraryService {
     }
   }
 
+  // "Interne Rechnung" is replaced by mrba:invoiceCategory: it can no longer be selected,
+  // but stays visible for existing documents that still have this value
+  private readonly verifiedInboundInvoiceTypeOptions = this.mrbauConventionsService.getVerifiedInboundInvoiceTypeFormOptions();
+  private readonly verifiedInboundInvoiceTypeOptionsWithoutInternal = this.verifiedInboundInvoiceTypeOptions.filter(
+    (o) => o.value != MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG)?.value);
+
   readonly mrba_verifiedInboundInvoiceType : FormlyFieldConfig =
   {
     className: 'flex-2',
@@ -2164,8 +2215,14 @@ export class MrbauFormLibraryService {
     props: {
       //appearance:"fill",
       label: 'Überweisung/Abbucher',
-      options: this.mrbauConventionsService.getVerifiedInboundInvoiceTypeFormOptions()
-    }
+      options: this.verifiedInboundInvoiceTypeOptionsWithoutInternal
+    },
+    expressions: {
+      'props.options': (field: FormlyFieldConfig) =>
+        field.model?.['mrba:verifiedInboundInvoiceType'] == MRBauVerifiedInboundInvoiceTypes.get(EMRBauVerifiedInboundInvoiceType.INTERNE_RECHNUNG)?.value
+          ? this.verifiedInboundInvoiceTypeOptions
+          : this.verifiedInboundInvoiceTypeOptionsWithoutInternal,
+    },
   }
   readonly mrba_verifyDateValue : FormlyFieldConfig =
   {
@@ -2194,7 +2251,7 @@ export class MrbauFormLibraryService {
     },
     expressions: {
       'props.disabled': (field: FormlyFieldConfig) => {
-        const isDisabled = this.isVerifyDateDisabled(field.model['mrba:verifiedInboundInvoiceType']);
+        const isDisabled = this.isVerifyDateDisabled(field.model);
         if (isDisabled) {
           field.formControl?.setValue(undefined);
         }
@@ -2215,7 +2272,7 @@ export class MrbauFormLibraryService {
     },
     expressions: {
       'props.disabled': (field: FormlyFieldConfig) => {
-        const isDisabled = this.isVerifyDateDisabled(field.model['mrba:verifiedInboundInvoiceType']);
+        const isDisabled = this.isVerifyDateDisabled(field.model);
         if (isDisabled) {
           field.formControl?.setValue(undefined);
         }
@@ -2236,7 +2293,7 @@ export class MrbauFormLibraryService {
     },
     expressions: {
       'props.disabled': (field: FormlyFieldConfig) => {
-        const isDisabled = this.isVerifyDateDisabled(field.model['mrba:verifiedInboundInvoiceType']);
+        const isDisabled = this.isVerifyDateDisabled(field.model);
         if (isDisabled) {
           field.formControl?.setValue(undefined);
         }

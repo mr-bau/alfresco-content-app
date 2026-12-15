@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { EMRBauTaskCategory, EMRBauTaskStatus, MRBauTask} from '../declaration/mrbau-task-declarations';
 import { IMrbauReplaceCompanyInfoData, MrbauCommonService } from './mrbau-common.service';
-import { DocumentInvoiceTypes, DocumentOfferTypes, DocumentOrderTypes, DocumentTypeFormOptions, EMRBauDocumentCategory, MRBauSigningStatusTypes, MRBauVerifiedInboundInvoiceTypes, MRBauWorkflowStateCallbackData, OrganisationPositionTypes } from '../declaration/mrbau-doc-declarations';
+import { DocumentInvoiceCategories, DocumentInvoiceTypes, DocumentOfferTypes, DocumentOrderTypes, DocumentTypeFormOptions, EMRBauDocumentCategory, MRBauSigningStatusTypes, MRBauVerifiedInboundInvoiceTypes, MRBauWorkflowStateCallbackData, OrganisationPositionTypes } from '../declaration/mrbau-doc-declarations';
 import jsonMrbauAppConfig from '../json/mrbau-app-config.json';
 import { MrbauDbService } from './mrbau-db.service';
 import { IMrbauAppConfig } from '../declaration/mrbau-declarations';
@@ -276,6 +276,12 @@ export class MrbauConventionsService {
   getInvoiceTypeFormOptions() : ISelectFormOptions[] {
     let result : ISelectFormOptions[] = [];
     DocumentInvoiceTypes.forEach( (d : any) => result.push({label: d.label, value : d.value}));
+    return result;
+  }
+
+  getInvoiceCategoryFormOptions() : ISelectFormOptions[] {
+    let result : ISelectFormOptions[] = [];
+    DocumentInvoiceCategories.forEach( (d : any) => result.push({label: d.label, value : d.value}));
     return result;
   }
 
