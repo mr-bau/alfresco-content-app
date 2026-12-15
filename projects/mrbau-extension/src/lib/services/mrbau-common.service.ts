@@ -1086,8 +1086,8 @@ export class MrbauCommonService {
                       defaultValue: this.addVendorWithConfirmDialogCache['auditor1'],
                       props: {
                         //appearance:"fill",
-                        label: 'Bauleiter',
-                        description: 'Bauleiter',
+                        label: 'Techniker',
+                        description: 'Techniker',
                         options: this.getPeopleObservable(),
                         valueProp: 'id',
                         labelProp: 'displayName',
@@ -1106,8 +1106,8 @@ export class MrbauCommonService {
                       defaultValue: this.addVendorWithConfirmDialogCache['auditor2'],
                       props: {
                         //appearance:"fill",
-                        label: 'Oberbauleiter',
-                        description: 'Oberbauleiter',
+                        label: 'Bauleiter',
+                        description: 'Bauleiter',
                         options: this.getPeopleObservable(),
                         valueProp: 'id',
                         labelProp: 'displayName',
@@ -1321,8 +1321,8 @@ export class MrbauCommonService {
                       type: 'select',
                       props: {
                         //appearance:"fill",
-                        label: 'Bauleiter',
-                        description: 'Bauleiter',
+                        label: 'Techniker',
+                        description: 'Techniker',
                         options: this.getPeopleObservable(),
                         valueProp: 'id',
                         labelProp: 'displayName',
@@ -1350,8 +1350,8 @@ export class MrbauCommonService {
                       type: 'select',
                       props: {
                         //appearance:"fill",
-                        label: 'Oberbauleiter',
-                        description: 'Oberbauleiter',
+                        label: 'Bauleiter',
+                        description: 'Bauleiter',
                         options: this.getPeopleObservable(),
                         valueProp: 'id',
                         labelProp: 'displayName',
@@ -1603,7 +1603,7 @@ export class MrbauCommonService {
                   props: {
                     label: 'Rolle',
                     description: 'Rolle',
-                    options: [{value:'auditor1', label:'Bauleiter'}, {value:'auditor2', label:'Oberbauleiter'}, {value:'accountant', label:'Buchhaltung'}],
+                    options: [{value:'auditor1', label:'Techniker'}, {value:'auditor2', label:'Bauleiter'}, {value:'accountant', label:'Buchhaltung'}],
                     required: true,
                   }
                 }
