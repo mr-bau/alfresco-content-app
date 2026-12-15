@@ -1,9 +1,9 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, of  } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { ICostCarrier, IVendor } from './mrbau-conventions.service';
-import { AppConfigService, AppConfigValues } from '@alfresco/adf-core';
+import { AppConfigService, AppConfigValues, AuthenticationService } from '@alfresco/adf-core';
 
 // https://mrdms01.mrbau.at/mysql-db/mrba_vendor
 // https://mrdms01.mrbau.at/mysql-db/mrba_project
@@ -44,6 +44,7 @@ export interface IMrbauDbService_mrba_project {
 export class MrbauDbService {
   constructor(private http: HttpClient,
     private appConfig: AppConfigService,
+    private authenticationService: AuthenticationService,
   )
   {
     const ecmhost = this.appConfig.get<string>(AppConfigValues.ECMHOST);
@@ -70,10 +71,18 @@ export class MrbauDbService {
       body: data,
       responseType: 'json',
       observe: 'body',
-      headers: {
-      }
+      headers: this.getAuthHeaders(),
     })
     return result;
+  }
+
+  /**
+   * Sends the ticket of the logged in user along, so that the database app can validate the request against ACS.
+   * ADF only adds the Authorization header for ACS urls, therefore it is looked up with the ACS context root.
+   */
+  private getAuthHeaders() : HttpHeaders {
+    const ecmContextRoot = this.appConfig.get<string>(AppConfigValues.CONTEXTROOTECM) || 'alfresco';
+    return this.authenticationService.getAuthHeaders(`/${ecmContextRoot}/`, new HttpHeaders());
   }
 
   private getErrorMessage(error: HttpErrorResponse) : string {

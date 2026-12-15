@@ -77,6 +77,7 @@ Dieselben Dateien werden in **git und SVN** versioniert. Beide sind gleichwertig
 - Content-Modell-Präfixe (Backend `mrbau-alfresco/alfresco-customisations`): `mrba:` (Archiv und Belege), `mrbt:` (Aufgaben), `foer:` (Förderungen).
 - Organisationseinheiten und Gesellschaften: `projects/mrbau-extension/src/lib/json/mrbau-app-config.json`.
 - Stammdaten (Lieferanten, Projekte) kommen aus der `mrbau-db-app` (`/mysql-db`).
+- **Deployment-Reihenfolge bei Modelländerungen:** zuerst das ACS-Image mit dem neuen Content-Modell, dann ACA. Andernfalls lehnt ACS das Speichern unbekannter Eigenschaften ab.
 
 ### Alfresco-Suche (AFTS)
 
