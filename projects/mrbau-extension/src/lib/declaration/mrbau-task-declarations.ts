@@ -23,6 +23,13 @@ export const enum EMRBauTaskStatus {
   STATUS_INTERNAL_INVOICE_VIEW= 212,
   STATUS_DEDUCTION_RATES      = 213,
   STATUS_MR_SIGNING           = 214,
+  // invoice review workflow (invoices and liability escrows), see doc/mrbau-invoice-review.ts
+  STATUS_CENTRAL_INVOICE_REVIEW     = 215,
+  STATUS_TECHNICIAN_REVIEW          = 216,
+  STATUS_SITE_MANAGER_REVIEW        = 217,
+  STATUS_CENTRAL_CONTROL            = 218,
+  STATUS_DIVISION_MANAGER_APPROVAL  = 219,
+  STATUS_MANAGING_DIRECTOR_APPROVAL = 220,
 
   // -- numbers above STATUS_NOTIFY_DONE do not show modifications UI except done/reject
   STATUS_NOTIFY_DONE      = 8000,
@@ -48,6 +55,7 @@ export interface IFileSelectData {
 export interface IMRBauTaskStatusAndUser {
   state:EMRBauTaskStatus;
   userName?:string;
+  reviewedBy?:string[]; // new value of mrbt:reviewedBy (invoice review workflow), undefined = unchanged
 }
 
 export interface MRBauTaskStatusData {
@@ -76,6 +84,12 @@ export const MRBauTaskStatusDefinition = new Map<number, MRBauTaskStatusData>([
   [EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW, {state: EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW, stateAsString: "STATUS_INTERNAL_INVOICE_VIEW", label: 'Interne Rechnung zur Info'}],
   [EMRBauTaskStatus.STATUS_DEDUCTION_RATES, {state: EMRBauTaskStatus.STATUS_DEDUCTION_RATES, stateAsString: "STATUS_DEDUCTION_RATES", label: 'Abzüge'}],
   [EMRBauTaskStatus.STATUS_MR_SIGNING, {state: EMRBauTaskStatus.STATUS_MR_SIGNING, stateAsString: "STATUS_MR_SIGNING", label: 'Signieren und Paraphieren'}],
+  [EMRBauTaskStatus.STATUS_CENTRAL_INVOICE_REVIEW, {state: EMRBauTaskStatus.STATUS_CENTRAL_INVOICE_REVIEW, stateAsString: "STATUS_CENTRAL_INVOICE_REVIEW", label: 'Zentrale sachliche Rechnungsprüfung'}],
+  [EMRBauTaskStatus.STATUS_TECHNICIAN_REVIEW, {state: EMRBauTaskStatus.STATUS_TECHNICIAN_REVIEW, stateAsString: "STATUS_TECHNICIAN_REVIEW", label: 'Sachliche Rechnungsprüfung Techniker'}],
+  [EMRBauTaskStatus.STATUS_SITE_MANAGER_REVIEW, {state: EMRBauTaskStatus.STATUS_SITE_MANAGER_REVIEW, stateAsString: "STATUS_SITE_MANAGER_REVIEW", label: 'Sachliche Rechnungsprüfung Bauleiter'}],
+  [EMRBauTaskStatus.STATUS_CENTRAL_CONTROL, {state: EMRBauTaskStatus.STATUS_CENTRAL_CONTROL, stateAsString: "STATUS_CENTRAL_CONTROL", label: 'Zentrale Kontrolle'}],
+  [EMRBauTaskStatus.STATUS_DIVISION_MANAGER_APPROVAL, {state: EMRBauTaskStatus.STATUS_DIVISION_MANAGER_APPROVAL, stateAsString: "STATUS_DIVISION_MANAGER_APPROVAL", label: 'Freigabe Bereichsleiter'}],
+  [EMRBauTaskStatus.STATUS_MANAGING_DIRECTOR_APPROVAL, {state: EMRBauTaskStatus.STATUS_MANAGING_DIRECTOR_APPROVAL, stateAsString: "STATUS_MANAGING_DIRECTOR_APPROVAL", label: 'Freigabe GF'}],
 
   [EMRBauTaskStatus.STATUS_NOTIFY_DONE, {state: EMRBauTaskStatus.STATUS_NOTIFY_DONE, stateAsString: "STATUS_NOTIFY_DONE", label: 'Erledigt'}],
   [EMRBauTaskStatus.STATUS_NOTIFY_APPROVED, {state: EMRBauTaskStatus.STATUS_NOTIFY_APPROVED, stateAsString: "STATUS_NOTIFY_APPROVED", label: 'Genehmigt'}],
@@ -199,6 +213,7 @@ export class MRBauTask {
   dueDateValue?: Date;
   companyName : string;
   costCarrierNumber:string;
+  reviewedBy?: string[]; // mrbt:reviewedBy - "<status>:<userName>" of completed invoice review steps
 
   constructor(obj?: any) {
     this.id = obj && obj.id || null;
@@ -214,6 +229,7 @@ export class MRBauTask {
     this.dueDateValue = obj && obj.dueDateValue;
     this.companyName = obj && obj.companyName;
     this.costCarrierNumber = obj && obj.costCarrierNumber;
+    this.reviewedBy = obj && obj.reviewedBy || [];
   }
 
   public updateWithNodeData(node: ResultNode){
@@ -230,6 +246,7 @@ export class MRBauTask {
     this.associatedDocumentName = node.properties["mrbt:associatedDocumentName"] ? node.properties["mrbt:associatedDocumentName"] : [];
     this.companyName = node.properties["mrba:companyName"] || undefined;
     this.costCarrierNumber = node.properties["mrba:costCarrierNumber"] || undefined;
+    this.reviewedBy = node.properties["mrbt:reviewedBy"] ? node.properties["mrbt:reviewedBy"] : [];
   }
 
   public updateDueDate(date:Date) {

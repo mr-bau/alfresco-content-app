@@ -2,12 +2,16 @@ import { EMRBauTaskStatus } from '../../mrbau-task-declarations';
 import type { MrbauArchiveModel } from '../mrbau-archive-model';
 import { DocumentCategoryGroups, EMRBauDocumentCategory, EMRBauDocumentCategoryGroup } from '../mrbau-doc-enums';
 import type { IDocumentCategoryGroupData } from '../mrbau-doc-enums';
-import { METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
+import { addInvoiceReviewForms, METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
 import type { IMRBauDocumentType } from '../mrbau-doc-interfaces';
-import { duplicateCheckStep, duplicateResolveStep, finishedStep, isAuftraggeberDocument, linkDocumentsStep, step, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
+import { duplicateCheckStep, duplicateResolveStep, finishedStep, invoiceReviewSteps, isAuftraggeberDocument, linkDocumentsStep, step, toNextInvoiceReviewStep, toPrevInvoiceReviewStep, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
+import type { IInvoiceReviewOptions } from '../mrbau-workflow-steps';
+
+// liability escrows are reviewed like invoices (own rules with document type mrba:liabilityEscrow), due date unchanged
+const INVOICE_REVIEW_OPTIONS: IInvoiceReviewOptions = { recalculateDueDate: false };
 
 export function createLiabilityEscrowDocType(model: MrbauArchiveModel): IMRBauDocumentType {
-  return {
+  return addInvoiceReviewForms({
     title: "Haftrücklass",
     name : "mrba:liabilityEscrow",
     //parent : "mrba:guarantee",
@@ -20,11 +24,13 @@ export function createLiabilityEscrowDocType(model: MrbauArchiveModel): IMRBauDo
       // Auftraggeber documents continue with the review workflow
       duplicateCheckStep(model, (data) => isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_FORMAL_REVIEW : EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_LINK_DOCUMENTS),
       duplicateResolveStep(model, (data) => isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_FORMAL_REVIEW : EMRBauTaskStatus.STATUS_ALL_SET),
-      step(EMRBauTaskStatus.STATUS_FORMAL_REVIEW, withNewUser(model, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION), EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2),
+      step(EMRBauTaskStatus.STATUS_FORMAL_REVIEW, toNextInvoiceReviewStep(model, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, INVOICE_REVIEW_OPTIONS), EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2),
+      // old workflow (204 -> 208 -> 205): only for tasks that were started before the invoice review workflow
       step(EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION, EMRBauTaskStatus.STATUS_INVOICE_REVIEW, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, (data) => model.mrbauWorkflowService.invoiceVerificationPrefillValues(data)),
       step(EMRBauTaskStatus.STATUS_INVOICE_REVIEW, withNewElevatedUser(model, EMRBauTaskStatus.STATUS_FINAL_APPROVAL), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
       step(EMRBauTaskStatus.STATUS_FINAL_APPROVAL, withNewUser(model, EMRBauTaskStatus.STATUS_ACCOUNTING), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
-      step(EMRBauTaskStatus.STATUS_ACCOUNTING, EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
+      ...invoiceReviewSteps(model, INVOICE_REVIEW_OPTIONS),
+      step(EMRBauTaskStatus.STATUS_ACCOUNTING, EMRBauTaskStatus.STATUS_ALL_SET, toPrevInvoiceReviewStep(model, EMRBauTaskStatus.STATUS_ACCOUNTING)),
       step(EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_FINISHED, async (data) => ({ state: isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_ACCOUNTING : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2 })),
       finishedStep(),
     ]},
@@ -194,5 +200,5 @@ export function createLiabilityEscrowDocType(model: MrbauArchiveModel): IMRBauDo
           ]
       }
     }
-  };
+  });
 }

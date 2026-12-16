@@ -125,6 +125,12 @@ export class MrbauCommonService {
     return data;
   };
 
+  /** User name of the logged in user (ECM), as used in mrbt:assignedUserName */
+  getCurrentEcmUserName() : string
+  {
+    return this.authenticationService.getEcmUsername();
+  }
+
   getCurrentUserAuthLowerCase() : string
   {
     return this.authenticationService.getUsername().toLowerCase();
@@ -212,12 +218,25 @@ export class MrbauCommonService {
     return this.contentApiService.getNode(nodeId, opts);
   }
 
+  // TODO move the user lists to mrbau_db (administration tab "Gruppen")
+  // elevated auditors: approval (old workflow) and division manager approval
+  static readonly ELEVATED_AUDITORS = ['mosera', 'wolfgang moser', 'strohmayer', 'janesch', 'scharner', 'rauter', 'kogler', 'mosermoessler'];
+  // managing directors: managing director approval
+  static readonly MANAGING_DIRECTORS = ['strohmayer', 'janesch', 'mosera', 'mosermoessler'];
+
   getElevatedAuditorsObservable() : Observable<EcmUserModel[]> {
-    const elevatedAuditors = ['mosera', 'wolfgang moser', 'strohmayer', 'janesch', 'scharner', 'rauter', 'kogler', 'mosermoessler'];
+    return this.getPeopleFromListObservable(MrbauCommonService.ELEVATED_AUDITORS);
+  }
+
+  getManagingDirectorsObservable() : Observable<EcmUserModel[]> {
+    return this.getPeopleFromListObservable(MrbauCommonService.MANAGING_DIRECTORS);
+  }
+
+  private getPeopleFromListObservable(userNames : string[]) : Observable<EcmUserModel[]> {
     return new Observable(observer => {
       this.peopleContentService.listPeople({skipCount : 0, maxItems : 999, sorting : { orderBy: "firstName", direction: "ASC"}}).subscribe(
         data => {
-          const result = data.entries.filter(p => elevatedAuditors.includes(p.id.toLocaleLowerCase()));
+          const result = data.entries.filter(p => userNames.includes(p.id.toLocaleLowerCase()));
           observer.next(result)
         },
         err  => observer.error(err),
@@ -357,12 +376,17 @@ export class MrbauCommonService {
     }
   }
 
-  updateTaskStatus(nodeId: string, status : EMRBauTaskStatus, newUserId?: string) :  Promise<NodeEntry>
+  updateTaskStatus(nodeId: string, status : EMRBauTaskStatus, newUserId?: string, reviewedBy?: string[]) :  Promise<NodeEntry>
   {
     let nodeBodyUpdate : NodeBodyUpdate = {"properties": {"mrbt:status": ""+status}};
     if (newUserId)
     {
       (nodeBodyUpdate.properties as {[key:string]:string})["mrbt:assignedUserName"] = newUserId;
+    }
+    if (reviewedBy)
+    {
+      // invoice review workflow: users who completed the review steps
+      (nodeBodyUpdate.properties as {[key:string]:any})["mrbt:reviewedBy"] = reviewedBy;
     }
 
     return this.nodesApi.updateNode(nodeId, nodeBodyUpdate);
@@ -494,16 +518,27 @@ export class MrbauCommonService {
     return this.nodesApi.updateNode(nodeId, nodeBodyUpdate);
   }
 
-  progressWithElevatedAuditorsConfirmDialog(assignedUserName : string | null | undefined) : Promise<string>
+  progressWithElevatedAuditorsConfirmDialog(assignedUserName : string | null | undefined, dialogMsg? : string) : Promise<string>
   {
-    return this.doProgressWithNewUserConfirmDialog(assignedUserName, this.getElevatedAuditorsObservable());
+    return this.doProgressWithNewUserConfirmDialog(assignedUserName, this.getElevatedAuditorsObservable(), dialogMsg);
   }
 
-  progressWithNewUserConfirmDialog(assignedUserName : string | null | undefined) : Promise<string> {
-    return this.doProgressWithNewUserConfirmDialog(assignedUserName, this.getPeopleObservable());
+  progressWithManagingDirectorsConfirmDialog(assignedUserName : string | null | undefined, dialogMsg? : string) : Promise<string>
+  {
+    return this.doProgressWithNewUserConfirmDialog(assignedUserName, this.getManagingDirectorsObservable(), dialogMsg);
   }
 
-  doProgressWithNewUserConfirmDialog(assignedUserName : string | null | undefined, optionsList: Observable<any>) : Promise<string>
+  progressWithNewUserConfirmDialog(assignedUserName : string | null | undefined, dialogMsg? : string) : Promise<string> {
+    return this.doProgressWithNewUserConfirmDialog(assignedUserName, this.getPeopleObservable(), dialogMsg);
+  }
+
+  /** "Zurück" with selection of the responsible user (e.g. the user who completed the target step). */
+  backWithNewUserConfirmDialog(assignedUserName : string | null | undefined, dialogMsg : string) : Promise<string> {
+    return this.doProgressWithNewUserConfirmDialog(assignedUserName, this.getPeopleObservable(), dialogMsg, 'Zurück', 'ZURÜCK');
+  }
+
+  doProgressWithNewUserConfirmDialog(assignedUserName : string | null | undefined, optionsList: Observable<any>, dialogMsg? : string,
+    dialogTitle : string = 'Weiterleiten', dialogButtonOK : string = 'WEITERLEITEN') : Promise<string>
   {
 
     //this.model['mrbt:assignedUserName'] = task.assignedUserName;
@@ -512,9 +547,9 @@ export class MrbauCommonService {
         // dialog
         const dialogRef = this.dialog.open(MrbauConfirmTaskDialogComponent, {
           data: {
-            dialogTitle: 'Weiterleiten',
-            dialogMsg: 'Aufgabe an Mitarbeiter Weiterleiten',
-            dialogButtonOK: 'WEITERLEITEN',
+            dialogTitle: dialogTitle,
+            dialogMsg: dialogMsg || 'Aufgabe an Mitarbeiter Weiterleiten',
+            dialogButtonOK: dialogButtonOK,
             callQueryData: false,
             fieldsMain: [
               {

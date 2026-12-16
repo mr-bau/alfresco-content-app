@@ -47,39 +47,25 @@ export interface IMrbauDbService_mrba_area_role {
   managingDirector?: string | null;
 }
 
-export interface IMrbauDbService_mrba_invoice_rule {
-  mrba_invoiceRuleId?: number;
+export type MrbauReviewStepDecision = 'require' | 'skip' | null;
+
+/** Review rule (mysql app mrba_review_rules), step fields see MRBAU_REVIEW_STEPS (doc/mrbau-invoice-review.ts). */
+export interface IMrbauDbService_mrba_review_rule {
+  mrba_reviewRuleId?: number;
+  documentType: string; // e.g. 'mrba:invoice', 'mrba:liabilityEscrow'
   mrba_pattern: string; // prefix of cost centre / cost unit, '' = default rule
   invoiceCategory?: string | null; // null = all
   invoiceType?: string | null; // null = all
-  minNetAmountCents?: number | null; // null = no threshold
-  requireCentralInvoiceReview: boolean;
-  requireCentralControl: boolean;
-  requireDivisionManager: boolean;
-  requireManagingDirector: boolean;
+  minNetAmountCents?: number | null; // "ab" (inclusive), null = no limit
+  maxNetAmountCents?: number | null; // "unter" (exclusive), null = no limit
+  centralInvoiceReview?: MrbauReviewStepDecision;
+  technicianReview?: MrbauReviewStepDecision;
+  siteManagerReview?: MrbauReviewStepDecision;
+  centralControl?: MrbauReviewStepDecision;
+  divisionManagerApproval?: MrbauReviewStepDecision;
+  managingDirectorApproval?: MrbauReviewStepDecision;
   description?: string | null;
   active: boolean;
-}
-
-export interface IMrbauResolvedAreaRole {
-  value: string | null;
-  pattern: string | null; // matching pattern, '' = default, null = not set
-}
-
-export interface IMrbauResolvedAreaRoles {
-  centralInvoiceReviewer: IMrbauResolvedAreaRole;
-  centralController: IMrbauResolvedAreaRole;
-  divisionManager: IMrbauResolvedAreaRole;
-  managingDirector: IMrbauResolvedAreaRole;
-}
-
-export interface IMrbauInvoiceRuleRequirements {
-  source: 'area' | 'default' | 'none';
-  matchedRuleIds: number[];
-  requireCentralInvoiceReview: boolean;
-  requireCentralControl: boolean;
-  requireDivisionManager: boolean;
-  requireManagingDirector: boolean;
 }
 
 // SERVICE
@@ -337,7 +323,8 @@ export class MrbauDbService {
     );
   }
 
-  // --- area roles and invoice rules (workflow configuration) ---
+  // --- area roles and review rules (workflow configuration) ---
+  // Only stored by the mysql app, evaluated in declaration/doc/mrbau-invoice-review.ts.
   // Errors are passed on (not converted to strings) - show them with MrbauCommonService.showError()
 
   getAreaRoles() : Observable<IMrbauDbService_mrba_area_role[]> {
@@ -356,34 +343,19 @@ export class MrbauDbService {
     return this.request('POST', `${environment.serverUrl}/mrba_area_role/delete`, { mrba_areaRoleId });
   }
 
-  resolveAreaRoles(costCarrierNumber: string) : Observable<IMrbauResolvedAreaRoles> {
-    return this.request('GET', `${environment.serverUrl}/mrba_area_role/resolve/${encodeURIComponent(costCarrierNumber)}`).pipe(map((result) => result.roles));
+  getReviewRules() : Observable<IMrbauDbService_mrba_review_rule[]> {
+    return this.request('GET', `${environment.serverUrl}/mrba_review_rule/`).pipe(map((result) => result.mrba_review_rules));
   }
 
-  getInvoiceRules() : Observable<IMrbauDbService_mrba_invoice_rule[]> {
-    return this.request('GET', `${environment.serverUrl}/mrba_invoice_rule/`).pipe(map((result) => result.mrba_invoice_rules));
+  addReviewRule(data: IMrbauDbService_mrba_review_rule) : Observable<any> {
+    return this.request('POST', `${environment.serverUrl}/mrba_review_rule/new`, data);
   }
 
-  addInvoiceRule(data: IMrbauDbService_mrba_invoice_rule) : Observable<any> {
-    return this.request('POST', `${environment.serverUrl}/mrba_invoice_rule/new`, data);
+  updateReviewRule(data: IMrbauDbService_mrba_review_rule) : Observable<any> {
+    return this.request('POST', `${environment.serverUrl}/mrba_review_rule/update`, data);
   }
 
-  updateInvoiceRule(data: IMrbauDbService_mrba_invoice_rule) : Observable<any> {
-    return this.request('POST', `${environment.serverUrl}/mrba_invoice_rule/update`, data);
-  }
-
-  deleteInvoiceRule(mrba_invoiceRuleId: number) : Observable<any> {
-    return this.request('POST', `${environment.serverUrl}/mrba_invoice_rule/delete`, { mrba_invoiceRuleId });
-  }
-
-  evaluateInvoiceRules(costCarrierNumber: string, invoiceCategory: string | null, invoiceType: string | null, netAmountCents: number) : Observable<IMrbauInvoiceRuleRequirements> {
-    const params = new URLSearchParams({ kt: costCarrierNumber, netAmountCents: String(netAmountCents) });
-    if (invoiceCategory) {
-      params.set('invoiceCategory', invoiceCategory);
-    }
-    if (invoiceType) {
-      params.set('invoiceType', invoiceType);
-    }
-    return this.request('GET', `${environment.serverUrl}/mrba_invoice_rule/evaluate?${params.toString()}`).pipe(map((result) => result.requirements));
+  deleteReviewRule(mrba_reviewRuleId: number) : Observable<any> {
+    return this.request('POST', `${environment.serverUrl}/mrba_review_rule/delete`, { mrba_reviewRuleId });
   }
 }

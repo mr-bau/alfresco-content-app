@@ -50,6 +50,7 @@ import { MatStepperModule } from '@angular/material/stepper';
 import { TaskMenuPauseComponent } from '../../task-menu/task-menu-pause/task-menu-pause.component';
 import { ContentApiService } from '@alfresco/aca-shared';
 import { EDataServiceEvents, MrbauDataService } from '../../../services/mrbau-data.service';
+import { getReviewStep, hasPreviousReviewEntry, isReviewStatus } from '../../../declaration/doc/mrbau-invoice-review';
 
 @Component({
   standalone:true,
@@ -415,10 +416,13 @@ export class TasksDetailNewDocumentComponent implements OnInit, AfterViewChecked
           data.taskDetailNewDocument.task.assignedUserName = newStateObject.userName;
         }
       }
+      if (newStateObject.reviewedBy && data.taskDetailNewDocument.task) {
+        data.taskDetailNewDocument.task.reviewedBy = newStateObject.reviewedBy;
+      }
       if (this._task == null) {
         return new Promise<any>((resolve) => {resolve('')});
       }
-      return this.mrbauCommonService.updateTaskStatus(this._task.id, this._task.status, newStateObject.userName)}) // update task meta data
+      return this.mrbauCommonService.updateTaskStatus(this._task.id, this._task.status, newStateObject.userName, newStateObject.reviewedBy)}) // update task meta data
     .then( () => {
       this.emitTaskChangeEvent();
       this.recreateForm(); // create new form to reflect data from model
@@ -444,7 +448,8 @@ export class TasksDetailNewDocumentComponent implements OnInit, AfterViewChecked
     }
     else if (this.task.status == EMRBauTaskStatus.STATUS_FORMAL_REVIEW
           || this.task.status == EMRBauTaskStatus.STATUS_INVOICE_REVIEW
-          || this.task.status == EMRBauTaskStatus.STATUS_FINAL_APPROVAL)
+          || this.task.status == EMRBauTaskStatus.STATUS_FINAL_APPROVAL
+          || isReviewStatus(this.task.status))
     {
       this.taskBarButtonsNormal[lastIndex].text = "Weiterleiten";
       this.taskBarButtonsNormal[lastIndex].icon = "send";
@@ -638,6 +643,10 @@ export class TasksDetailNewDocumentComponent implements OnInit, AfterViewChecked
   isPrevButtonEnabled() : boolean {
     if (this.task) {
       if (this.task.status == EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION && !this.mrbauCommonService.isOrderPostUser()) {
+        return false;
+      }
+      // invoice review workflow: like the old invoice verification, only post users may send it back to the formal review
+      if (getReviewStep(this.task.status)?.kind === 'review' && !hasPreviousReviewEntry(this.task.status, this.task.reviewedBy) && !this.mrbauCommonService.isOrderPostUser()) {
         return false;
       }
       if (this.task.status == EMRBauTaskStatus.STATUS_MR_SIGNING && !this.mrbauCommonService.isMRSigningUser()) {

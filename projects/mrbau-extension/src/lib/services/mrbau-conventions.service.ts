@@ -107,6 +107,11 @@ export class MrbauConventionsService {
           },
         );
       }
+      else
+      {
+        // no proposal (previously the promise was never resolved and the dialog did not open)
+        resolve(null);
+      }
     });
   }
 

@@ -11,6 +11,9 @@ import { germanParseFloat, REGEX_mrba_currencyIgnoreCharacters, REGEX_mrba_germa
 import { EMRBauVerifiedInboundInvoiceType, isInternalInvoice, MRBauVerifiedInboundInvoiceTypes } from '../declaration/mrbau-doc-declarations';
 import { AspectDeductionDetails, AspectRetentionDetails } from '../declaration/mrbau-mrba-aspects';
 import { MrbauWorkflowService } from './mrbau-workflow.service';
+import { Node } from '@alfresco/js-api';
+import { MatDialog } from '@angular/material/dialog';
+import { MrbauConfirmTaskDialogComponent } from '../dialogs/mrbau-confirm-task-dialog/mrbau-confirm-task-dialog.component';
 
 @Injectable({
   providedIn: 'root'
@@ -21,7 +24,8 @@ export class MrbauFormLibraryService {
     private mrbauConventionsService:MrbauConventionsService,
     private mrbauCommonService : MrbauCommonService,
     private mrbauArchiveModelService : MrbauArchiveModelService,
-    private mrbauWorkflowService : MrbauWorkflowService
+    private mrbauWorkflowService : MrbauWorkflowService,
+    private dialog : MatDialog,
     ) { }
 
   filterDefaultValues(name: string, values: string[]) : string[] {
@@ -699,6 +703,37 @@ export class MrbauFormLibraryService {
     }
   };
 
+  // invoice review workflow: central control and approvals (the next step depends on the rules)
+  readonly workflow_central_control : FormlyFieldConfig = {
+    key: 'mrbauFormlyAllSet',
+    type: 'mrbauFormlyAllSet',
+    props: {
+      icon : 'send',
+      title : 'ZENTRALE KONTROLLE',
+      subtitle : 'Kontrollieren Sie die sachliche Rechnungsprüfung und klicken Sie auf Weiterleiten. Prüfwerte nur in Ausnahmefällen mit „Prüfwerte Korrigieren“ ändern.'
+    }
+  };
+
+  readonly workflow_division_manager_approval : FormlyFieldConfig = {
+    key: 'mrbauFormlyAllSet',
+    type: 'mrbauFormlyAllSet',
+    props: {
+      icon : 'send',
+      title : 'FREIGABE BEREICHSLEITER',
+      subtitle : 'Klicken Sie auf Weiterleiten, um freizugeben. Prüfwerte nur in Ausnahmefällen mit „Prüfwerte Korrigieren“ ändern.'
+    }
+  };
+
+  readonly workflow_managing_director_approval : FormlyFieldConfig = {
+    key: 'mrbauFormlyAllSet',
+    type: 'mrbauFormlyAllSet',
+    props: {
+      icon : 'send',
+      title : 'FREIGABE GF',
+      subtitle : 'Klicken Sie auf Weiterleiten, um freizugeben. Prüfwerte nur in Ausnahmefällen mit „Prüfwerte Korrigieren“ ändern.'
+    }
+  };
+
   readonly mrba_offerType : FormlyFieldConfig =
   {
     className: 'flex-4',
@@ -971,6 +1006,102 @@ export class MrbauFormLibraryService {
         this.mrbauCommonService.calcDeductionWithDialog(this.button_recalc_deduction);
       },
     },
+  }
+
+  // invoice review workflow: correct the verification values in central control / approvals (exceptional cases)
+  readonly button_correct_verify_data : FormlyFieldConfig =
+  {
+    className: 'flex-1 calcButton',
+    key: 'ignore:mrbauCorrectVerifyDataButton',
+    type: 'mrbauFormlyButton',
+    props: {
+      label: 'Geprüfte Werte in Ausnahmefällen korrigieren',
+      text: 'Prüfwerte Korrigieren',
+      btnType: 'default',
+      onClick: (field: FormlyFieldConfig) => {
+        this.correctVerifyDataWithDialog(field);
+      },
+    },
+  }
+
+  private readonly VERIFY_DATA_DATE_KEYS = ['mrba:verifyDateValue', 'mrba:paymentDateNetValue', 'mrba:paymentDateDiscount1Value', 'mrba:paymentDateDiscount2Value'];
+
+  /** Dialog to correct the verification values, saved immediately with the reason as comment. */
+  correctVerifyDataWithDialog(field: FormlyFieldConfig) {
+    const taskNode = field.model?.['ignore:taskNode'] as Node | undefined;
+    if (!taskNode) {
+      this.mrbauCommonService.showError('Dokument nicht geladen');
+      return;
+    }
+    // own copies - formly modifies the field configurations
+    const copy = (f: FormlyFieldConfig): FormlyFieldConfig => ({ ...f, props: { ...f.props }, expressions: f.expressions ? { ...f.expressions } : undefined });
+    const row = (fields: FormlyFieldConfig[]): FormlyFieldConfig => ({ fieldGroupClassName: 'flex-container-min-width', fieldGroup: fields });
+    const fields = [
+      copy(this.mrba_grossAmountVerified), copy(this.mrba_netAmountVerified), copy(this.mrba_verifiedInboundInvoiceType),
+      copy(this.mrba_verifyDateValue), copy(this.mrba_paymentDateNetValue), copy(this.mrba_paymentDateDiscount1Value), copy(this.mrba_paymentDateDiscount2Value),
+    ];
+    const keys = fields.map((f) => f.key as string);
+    const labels = new Map(fields.map((f) => [f.key as string, (f.props?.label as string) || (f.key as string)]));
+    const current: { [key: string]: any } = {};
+    for (const key of keys) {
+      const value = taskNode.properties[key];
+      current[key] = (value === undefined || value === null || value === '') ? null
+        : (this.VERIFY_DATA_DATE_KEYS.includes(key) ? this.mrbauCommonService.getFormDateValue(new Date(value)) : value);
+    }
+    const dialogRef = this.dialog.open(MrbauConfirmTaskDialogComponent, {
+      data: {
+        dialogTitle: 'Prüfwerte korrigieren',
+        dialogMsg: 'Nur in Ausnahmefällen: Die Werte werden sofort gespeichert, die Begründung als Kommentar.',
+        dialogButtonOK: 'SPEICHERN',
+        callQueryData: false,
+        model: { ...current },
+        fieldsMain: [
+          row([fields[0], fields[1]]),
+          row([fields[2]]),
+          row([fields[3], fields[4]]),
+          row([fields[5], fields[6]]),
+          row([{ className: 'flex-2', key: 'comment', type: 'textarea', props: { label: 'Begründung', maxLength: CONST.MAX_LENGTH_COMMENT, required: true } }]),
+        ],
+        payload: null,
+      }
+    });
+    dialogRef.afterClosed().subscribe(async (result) => {
+      if (!result) {
+        return;
+      }
+      const properties: { [key: string]: any } = {};
+      const changes: string[] = [];
+      for (const key of keys) {
+        let value = result[key];
+        if (value instanceof Date) {
+          value = this.mrbauCommonService.getFormDateValue(value);
+        }
+        if (value === undefined || value === '') {
+          value = null;
+        }
+        if (String(value ?? '') !== String(current[key] ?? '')) {
+          properties[key] = value;
+          changes.push(`${labels.get(key)}: ${current[key] ?? '-'} → ${value ?? '-'}`);
+        }
+      }
+      if (changes.length === 0) {
+        this.mrbauCommonService.showInfo('Keine Änderungen');
+        return;
+      }
+      try {
+        const nodeEntry = await this.mrbauCommonService.updateNode(taskNode.id, { properties });
+        await this.mrbauCommonService.addComment(taskNode.id, `Prüfwerte korrigiert (${changes.join('; ')}): ${result.comment}`);
+        // update the read only form
+        field.model['ignore:taskNode'] = nodeEntry.entry;
+        const form = field.form?.root ?? field.form;
+        for (const key of Object.keys(properties)) {
+          form?.get(key)?.setValue(properties[key]);
+        }
+        this.mrbauCommonService.showInfo('Prüfwerte gespeichert');
+      } catch (error) {
+        this.mrbauCommonService.showError(error);
+      }
+    });
   }
 
   readonly button_calc_deduction : FormlyFieldConfig =

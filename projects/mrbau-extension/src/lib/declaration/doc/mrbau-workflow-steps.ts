@@ -2,6 +2,7 @@ import { EMRBauDuplicateResolveResult } from '../../form/mrbau-formly-duplicated
 import { EMRBauTaskStatus } from '../mrbau-task-declarations';
 import type { MrbauArchiveModel } from './mrbau-archive-model';
 import type { IMRBauWorkflowState, MRBauWorkflowStateCallback, MRBauWorkflowStateCallbackData } from './mrbau-doc-interfaces';
+import { MRBAU_REVIEW_STEPS } from './mrbau-invoice-review';
 
 // Building blocks for the document workflow definitions (see ./types/*.doc-type.ts).
 
@@ -85,6 +86,33 @@ export function duplicateResolveStep(model: MrbauArchiveModel, nextOnIgnore: MRB
 /** STATUS_FINISHED: end state. */
 export function finishedStep(prev: MRBauWorkflowTransition = EMRBauTaskStatus.STATUS_ALL_SET): IMRBauWorkflowState {
   return step(EMRBauTaskStatus.STATUS_FINISHED, EMRBauTaskStatus.STATUS_FINISHED, prev);
+}
+
+export interface IInvoiceReviewOptions {
+  /** recalculate the task due date when a review step is completed (invoices) */
+  recalculateDueDate: boolean;
+}
+
+/** Transition from the formal review (or a review step) into the next active step of the invoice review workflow. */
+export function toNextInvoiceReviewStep(model: MrbauArchiveModel, currentStatus: EMRBauTaskStatus, options: IInvoiceReviewOptions): MRBauWorkflowStateCallback {
+  return (data) => model.mrbauWorkflowService.getNextInvoiceReviewState(data, currentStatus, options);
+}
+
+/** Transition back to the last completed step of the invoice review workflow. */
+export function toPrevInvoiceReviewStep(model: MrbauArchiveModel, currentStatus: EMRBauTaskStatus): MRBauWorkflowStateCallback {
+  return (data) => model.mrbauWorkflowService.getPrevInvoiceReviewState(data, currentStatus);
+}
+
+/**
+ * States of the invoice review workflow (central review, technician, site manager, central control,
+ * division manager and managing director approval), see mrbau-invoice-review.ts.
+ * Review steps prefill the verification values on enter.
+ */
+export function invoiceReviewSteps(model: MrbauArchiveModel, options: IInvoiceReviewOptions): IMRBauWorkflowState[] {
+  return MRBAU_REVIEW_STEPS.map((s) => step(s.status,
+    toNextInvoiceReviewStep(model, s.status, options),
+    toPrevInvoiceReviewStep(model, s.status),
+    s.kind === 'review' ? (data) => model.mrbauWorkflowService.invoiceVerificationPrefillValues(data) : undefined));
 }
 
 /** STATUS_PAUSED: the task stays paused. */

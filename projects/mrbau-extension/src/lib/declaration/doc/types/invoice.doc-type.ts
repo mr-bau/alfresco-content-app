@@ -2,12 +2,15 @@ import { EMRBauTaskStatus } from '../../mrbau-task-declarations';
 import type { MrbauArchiveModel } from '../mrbau-archive-model';
 import { DocumentCategoryGroups, EMRBauDocumentCategory, EMRBauDocumentCategoryGroup, isInternalInvoice } from '../mrbau-doc-enums';
 import type { IDocumentCategoryGroupData } from '../mrbau-doc-enums';
-import { METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
+import { addInvoiceReviewForms, METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
 import type { IMRBauDocumentType } from '../mrbau-doc-interfaces';
-import { cloneMetadataOnEnter, duplicateCheckStep, duplicateResolveStep, finishedStep, isAuftraggeberDocument, linkDocumentsStep, step, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
+import { cloneMetadataOnEnter, duplicateCheckStep, duplicateResolveStep, finishedStep, invoiceReviewSteps, isAuftraggeberDocument, linkDocumentsStep, step, toNextInvoiceReviewStep, toPrevInvoiceReviewStep, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
+import type { IInvoiceReviewOptions } from '../mrbau-workflow-steps';
+
+const INVOICE_REVIEW_OPTIONS: IInvoiceReviewOptions = { recalculateDueDate: true };
 
 export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentType {
-  return {
+  return addInvoiceReviewForms({
     title: "Rechnung",
     name : "mrba:invoice",
     //parent : "mrba:archiveDocument",
@@ -36,18 +39,24 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
       step(EMRBauTaskStatus.STATUS_DEDUCTION_RATES, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2, cloneMetadataOnEnter(model)),
       step(EMRBauTaskStatus.STATUS_FORMAL_REVIEW, async (data) => {
         // Interne Rechnung has a different workflow (mrba:invoiceCategory or legacy value of mrba:verifiedInboundInvoiceType)
-        const next = isInternalInvoice(data?.taskDetailNewDocument.taskNode!.properties) ? EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW : EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION;
+        const internalInvoice = isInternalInvoice(data?.taskDetailNewDocument.taskNode!.properties);
         await model.mrbauWorkflowService.recalculateDueDate(data, EMRBauTaskStatus.STATUS_FORMAL_REVIEW);
+        if (!internalInvoice) {
+          // supplier / subcontractor invoices: invoice review workflow
+          return toNextInvoiceReviewStep(model, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, INVOICE_REVIEW_OPTIONS)(data);
+        }
         const userName = await model.mrbauWorkflowService.getNewUserWithDialog(data, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION);
-        return { state: next, userName: userName };
+        return { state: EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW, userName: userName };
       }, EMRBauTaskStatus.STATUS_DEDUCTION_RATES),
+      // old workflow (204 -> 208 -> 205): only for tasks that were started before the invoice review workflow
       step(EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION, async (data) => {
         await model.mrbauWorkflowService.recalculateDueDate(data, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION);
         return { state: EMRBauTaskStatus.STATUS_INVOICE_REVIEW };
       }, EMRBauTaskStatus.STATUS_FORMAL_REVIEW, (data) => model.mrbauWorkflowService.invoiceVerificationPrefillValues(data)),
       step(EMRBauTaskStatus.STATUS_INVOICE_REVIEW, withNewElevatedUser(model, EMRBauTaskStatus.STATUS_FINAL_APPROVAL), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
       step(EMRBauTaskStatus.STATUS_FINAL_APPROVAL, withNewUser(model, EMRBauTaskStatus.STATUS_ACCOUNTING), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
-      step(EMRBauTaskStatus.STATUS_ACCOUNTING, EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
+      ...invoiceReviewSteps(model, INVOICE_REVIEW_OPTIONS),
+      step(EMRBauTaskStatus.STATUS_ACCOUNTING, EMRBauTaskStatus.STATUS_ALL_SET, toPrevInvoiceReviewStep(model, EMRBauTaskStatus.STATUS_ACCOUNTING)),
       step(EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_FINISHED, async (data) => ({ state: isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_ACCOUNTING : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2 })),
       step(EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW, EMRBauTaskStatus.STATUS_FINISHED, EMRBauTaskStatus.STATUS_FORMAL_REVIEW),
       finishedStep(),
@@ -261,5 +270,5 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
           ]
       }
     }
-  };
+  });
 }

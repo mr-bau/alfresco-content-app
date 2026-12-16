@@ -8,6 +8,7 @@ import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { isReviewStatus } from '../../../declaration/doc/mrbau-invoice-review';
 
 
 @Component({
@@ -38,7 +39,8 @@ export class TaskMenuFinishnowComponent {
 
   isVisible() : boolean {
     return this.mrbauCommonService.isFinishNowUser() &&
-    (this.task?.status == EMRBauTaskStatus.STATUS_INVOICE_REVIEW || this.task?.status == EMRBauTaskStatus.STATUS_FORMAL_REVIEW);
+    (this.task?.status == EMRBauTaskStatus.STATUS_INVOICE_REVIEW || this.task?.status == EMRBauTaskStatus.STATUS_FORMAL_REVIEW
+      || (this.task != null && isReviewStatus(this.task.status))); // invoice review workflow
   }
 
   onFinishNowClicked()

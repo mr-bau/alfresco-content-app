@@ -97,6 +97,15 @@ h3 {
   margin: 0 0 20px 0;
 }
 
+.mrbau-rules-steps {
+  margin: 4px 0 0 0;
+}
+
+.mrbau-rules-warning {
+  vertical-align: middle;
+  color: #f57c00;
+}
+
 // --- super-user actions: red buttons (color="warn") with white text ---
 // the theme uses dark text on the warn colour, Angular Material 19 reads the label colour from this token
 button.mat-warn {

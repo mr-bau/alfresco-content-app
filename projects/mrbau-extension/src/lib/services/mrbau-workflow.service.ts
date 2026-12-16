@@ -1,14 +1,17 @@
 import { Injectable } from '@angular/core';
 import { Node, NodeAssociation, NodeAssociationEntry, NodePaging, SearchRequest } from '@alfresco/js-api';
-import { EMRBauTaskStatus } from '../declaration/mrbau-task-declarations';
+import { EMRBauTaskStatus, IMRBauTaskStatusAndUser } from '../declaration/mrbau-task-declarations';
 import { MrbauCommonService } from './mrbau-common.service';
 import { MrbauConventionsService } from './mrbau-conventions.service';
-import { DocumentInvoiceTypes, EMRBauInvoiceTypes, MRBauWorkflowStateCallbackData } from '../declaration/mrbau-doc-declarations';
+import { DocumentInvoiceCategories, DocumentInvoiceTypes, EMRBauInvoiceTypes, MRBauWorkflowStateCallbackData } from '../declaration/mrbau-doc-declarations';
+import { evaluateReviewRules, formatReviewEntry, IMRBauReviewContext, IMRBauReviewStep, getReviewStep, isAlreadyReviewedBy, nextReviewStep, parseReviewedBy, previousReviewEntry, resolveAreaRoles } from '../declaration/doc/mrbau-invoice-review';
+import { MrbauDbService } from './mrbau-db.service';
+import { germanParseFloat } from '../form/mrbau-formly-validators';
 //import { EMRBauDuplicateResolveOptions, EMRBauDuplicateResolveResult } from '../form/mrbau-formly-duplicated-document.component';
 import { MrbauActionService } from './mrbau-action.service';
 import { CONST } from '../declaration/mrbau-global-declarations';
 //import { MrbauConfirmTaskDialogComponent } from '../dialogs/mrbau-confirm-task-dialog/mrbau-confirm-task-dialog.component';
-import { Observable } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { AspectDeductionDetails, AspectRetentionDetails } from '../declaration/mrbau-mrba-aspects';
 import { FormlyFieldConfig } from '@ngx-formly/core';
@@ -24,6 +27,7 @@ export class MrbauWorkflowService {
     private mrbauActionService: MrbauActionService,
     private mrbauCommonService: MrbauCommonService,
     private mrbauConventionsService: MrbauConventionsService,
+    private mrbauDbService: MrbauDbService,
     private dialog: MatDialog,
     ) {
       CONST;
@@ -104,6 +108,119 @@ export class MrbauWorkflowService {
       })
       .catch((error) => reject(error));
     });
+  }
+
+  // --- invoice review workflow (see declaration/doc/mrbau-invoice-review.ts) ---
+
+  /**
+   * "Weiter" from the formal review or a review step: records the current user as reviewer, evaluates the rules
+   * and asks for the responsible user of the next step. Leaving the formal review starts a new review round.
+   */
+  async getNextInvoiceReviewState(data: MRBauWorkflowStateCallbackData, currentStatus: EMRBauTaskStatus, options: { recalculateDueDate: boolean }) : Promise<IMRBauTaskStatusAndUser> {
+    const task = data.taskDetailNewDocument.task!;
+    const currentStep = getReviewStep(currentStatus);
+    const reviewedBy = currentStep ? await this.getTaskReviewedBy(task.id) : [];
+    if (currentStep) {
+      reviewedBy.push(formatReviewEntry(currentStatus, this.mrbauCommonService.getCurrentEcmUserName()));
+      if (options.recalculateDueDate && currentStep.kind === 'review') {
+        await this.recalculateDueDate(data, currentStatus);
+      }
+    }
+    const { ctx, accountant } = await this.getInvoiceReviewContext(data);
+    const entries = parseReviewedBy(reviewedBy);
+    let from: number = currentStatus;
+    for (;;) {
+      const next = nextReviewStep(from, ctx, entries);
+      if (next == null) {
+        const userName = await this.mrbauCommonService.progressWithNewUserConfirmDialog(accountant, 'Weiterleiten zu: Buchen');
+        return { state: EMRBauTaskStatus.STATUS_ACCOUNTING, userName, reviewedBy };
+      }
+      const userName = await this.selectUserForReviewStep(next, ctx.persons[next.key]);
+      if (!isAlreadyReviewedBy(next, userName, entries)) {
+        return { state: next.status, userName, reviewedBy };
+      }
+      this.mrbauCommonService.showInfo(`${next.label} übersprungen: ${userName} hat das Dokument bereits geprüft.`);
+      from = next.status;
+    }
+  }
+
+  /**
+   * "Zurück" from a review step or the accounting: back to the last completed step (approvals: the last completed
+   * review step). The responsible user is selected in a dialog, the user who completed that step is preselected.
+   * Without completed steps: formal review (review steps) or the old invoice verification (accounting of tasks
+   * started with the old workflow) - without dialog as before.
+   */
+  async getPrevInvoiceReviewState(data: MRBauWorkflowStateCallbackData, currentStatus: EMRBauTaskStatus) : Promise<IMRBauTaskStatusAndUser> {
+    const entries = parseReviewedBy(await this.getTaskReviewedBy(data.taskDetailNewDocument.task!.id));
+    const previous = previousReviewEntry(currentStatus, entries);
+    if (previous) {
+      const label = getReviewStep(previous.status)?.label ?? String(previous.status);
+      const userName = await this.mrbauCommonService.backWithNewUserConfirmDialog(previous.userName, 'Zurück zu: ' + label);
+      return { state: previous.status, userName };
+    }
+    return { state: currentStatus == EMRBauTaskStatus.STATUS_ACCOUNTING ? EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION : EMRBauTaskStatus.STATUS_FORMAL_REVIEW };
+  }
+
+  private selectUserForReviewStep(step: IMRBauReviewStep, proposal: string | null | undefined) : Promise<string> {
+    const dialogMsg = 'Weiterleiten zu: ' + step.label;
+    switch (step.status) {
+      case EMRBauTaskStatus.STATUS_DIVISION_MANAGER_APPROVAL:
+        return this.mrbauCommonService.progressWithElevatedAuditorsConfirmDialog(proposal, dialogMsg);
+      case EMRBauTaskStatus.STATUS_MANAGING_DIRECTOR_APPROVAL:
+        return this.mrbauCommonService.progressWithManagingDirectorsConfirmDialog(proposal, dialogMsg);
+      default:
+        return this.mrbauCommonService.progressWithNewUserConfirmDialog(proposal, dialogMsg);
+    }
+  }
+
+  private async getTaskReviewedBy(taskId: string) : Promise<string[]> {
+    // read from the server - the task in the list may be outdated
+    const nodeEntry = await firstValueFrom(this.mrbauCommonService.getNode(taskId));
+    const value = nodeEntry?.entry?.properties?.['mrbt:reviewedBy'];
+    return Array.isArray(value) ? [...value] : (value ? [String(value)] : []);
+  }
+
+  /** Rule decisions and responsible users for the document of the task. */
+  private async getInvoiceReviewContext(data: MRBauWorkflowStateCallbackData) : Promise<{ ctx: IMRBauReviewContext, accountant: string | null }> {
+    const node = data.taskDetailNewDocument.taskNode!;
+    const props = node.properties;
+    const kt = props['mrba:costCarrierNumber'] != null ? String(props['mrba:costCarrierNumber']).trim() : '';
+    if (!kt) {
+      throw new Error('Kostenträger/Kostenstelle fehlt - Regeln für die Rechnungsprüfung können nicht ausgewertet werden.');
+    }
+    const project = await firstValueFrom(this.mrbauDbService.getProject(kt));
+    if (typeof project === 'string') {
+      throw new Error(project);
+    }
+    // configuration from the mysql app, evaluated locally
+    const roles = resolveAreaRoles(await firstValueFrom(this.mrbauDbService.getAreaRoles()), kt);
+    const rules = await firstValueFrom(this.mrbauDbService.getReviewRules());
+    // verified net amount if already entered, otherwise the net amount of the document (credit notes count as 0)
+    const netAmount = germanParseFloat(props['mrba:netAmountVerified']) ?? germanParseFloat(props['mrba:netAmount']) ?? 0;
+    const netAmountCents = Math.max(0, Math.round(netAmount * 100));
+    // only known values (legacy values do not match any rule category / type)
+    const invoiceCategory = [...DocumentInvoiceCategories.values()].some((c) => c.value === props['mrba:invoiceCategory']) ? props['mrba:invoiceCategory'] : null;
+    const invoiceType = [...DocumentInvoiceTypes.values()].some((t) => t.value === props['mrba:invoiceType']) ? props['mrba:invoiceType'] : null;
+    const result = evaluateReviewRules(rules, { documentType: node.nodeType, kt, invoiceCategory, invoiceType, netAmountCents });
+    const ctx: IMRBauReviewContext = {
+      decisions: {
+        centralInvoiceReview: result.centralInvoiceReview,
+        technicianReview: result.technicianReview,
+        siteManagerReview: result.siteManagerReview,
+        centralControl: result.centralControl,
+        divisionManagerApproval: result.divisionManagerApproval,
+        managingDirectorApproval: result.managingDirectorApproval,
+      },
+      persons: {
+        centralInvoiceReview: roles.centralInvoiceReviewer?.value,
+        technicianReview: project?.auditor1,
+        siteManagerReview: project?.auditor2,
+        centralControl: roles.centralController?.value,
+        divisionManagerApproval: roles.divisionManager?.value,
+        managingDirectorApproval: roles.managingDirector?.value,
+      },
+    };
+    return { ctx, accountant: project?.accountant ?? null };
   }
 
   createAssociationsForProposedDocuments(data:MRBauWorkflowStateCallbackData) : Promise<any> {

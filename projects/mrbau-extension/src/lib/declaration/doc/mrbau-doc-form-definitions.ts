@@ -88,3 +88,36 @@ export const STANDARD_DOCUMENT_FORM_DEFINITION = {
       ]
   }
 };
+
+// FORMS OF THE INVOICE REVIEW WORKFLOW (see mrbau-invoice-review.ts)
+const INVOICE_REVIEW_STEP_FORMS = ['STATUS_CENTRAL_INVOICE_REVIEW', 'STATUS_TECHNICIAN_REVIEW', 'STATUS_SITE_MANAGER_REVIEW'];
+const INVOICE_APPROVAL_STEP_FORMS: Record<string, string> = {
+  'STATUS_CENTRAL_CONTROL': 'workflow_central_control',
+  'STATUS_DIVISION_MANAGER_APPROVAL': 'workflow_division_manager_approval',
+  'STATUS_MANAGING_DIRECTOR_APPROVAL': 'workflow_managing_director_approval',
+};
+
+/**
+ * Adds the forms of the invoice review workflow, derived from the forms of the old workflow:
+ * - review steps: like STATUS_INVOICE_VERIFICATION (verification values are entered / corrected)
+ * - central control and approvals: like STATUS_FINAL_APPROVAL (read only) with a step header and the
+ *   "Prüfwerte korrigieren" dialog for exceptional cases
+ */
+export function addInvoiceReviewForms<T extends { mrbauFormDefinitions: { [key: string]: { formlyFieldConfigs: string[]; mandatoryRequiredProperties: string[] } } | null }>(docType: T): T {
+  const forms = docType.mrbauFormDefinitions;
+  const verification = forms?.['STATUS_INVOICE_VERIFICATION'];
+  const approval = forms?.['STATUS_FINAL_APPROVAL'];
+  if (!forms || !verification || !approval) {
+    throw new Error('addInvoiceReviewForms: STATUS_INVOICE_VERIFICATION and STATUS_FINAL_APPROVAL forms required');
+  }
+  for (const name of INVOICE_REVIEW_STEP_FORMS) {
+    forms[name] = { formlyFieldConfigs: [...verification.formlyFieldConfigs], mandatoryRequiredProperties: [...verification.mandatoryRequiredProperties] };
+  }
+  for (const [name, header] of Object.entries(INVOICE_APPROVAL_STEP_FORMS)) {
+    const fields = approval.formlyFieldConfigs.filter((f) => f !== 'workflow_invoice_approval');
+    const index = fields.indexOf('label_group_paymentDateVerified');
+    fields.splice(index >= 0 ? index + 1 : fields.length, 0, 'button_correct_verify_data');
+    forms[name] = { formlyFieldConfigs: [header, ...fields], mandatoryRequiredProperties: [...approval.mandatoryRequiredProperties] };
+  }
+  return docType;
+}
