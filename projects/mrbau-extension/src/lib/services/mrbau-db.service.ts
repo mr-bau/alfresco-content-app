@@ -49,10 +49,16 @@ export interface IMrbauDbService_mrba_area_role {
 
 export type MrbauReviewStepDecision = 'require' | 'skip' | null;
 
+/** Member of a user group (mysql app mrba_group_members), groups see declaration/mrbau-groups.ts */
+export interface IMrbauDbService_mrba_group_member {
+  groupKey: string;
+  userName: string;
+}
+
 /** Review rule (mysql app mrba_review_rules), step fields see MRBAU_REVIEW_STEPS (doc/mrbau-invoice-review.ts). */
 export interface IMrbauDbService_mrba_review_rule {
   mrba_reviewRuleId?: number;
-  documentType: string; // e.g. 'mrba:invoice', 'mrba:liabilityEscrow'
+  documentType?: string | null; // e.g. 'mrba:invoice', 'mrba:liabilityEscrow', null = all document types
   mrba_pattern: string; // prefix of cost centre / cost unit, '' = default rule
   invoiceCategory?: string | null; // null = all
   invoiceType?: string | null; // null = all
@@ -357,5 +363,16 @@ export class MrbauDbService {
 
   deleteReviewRule(mrba_reviewRuleId: number) : Observable<any> {
     return this.request('POST', `${environment.serverUrl}/mrba_review_rule/delete`, { mrba_reviewRuleId });
+  }
+
+  // --- user groups (members only), errors are passed on ---
+
+  getGroupMembers() : Observable<IMrbauDbService_mrba_group_member[]> {
+    return this.request('GET', `${environment.serverUrl}/mrba_group_member/`).pipe(map((result) => result.mrba_group_members));
+  }
+
+  /** Replaces all members of a group. */
+  setGroupMembers(groupKey: string, userNames: string[]) : Observable<any> {
+    return this.request('POST', `${environment.serverUrl}/mrba_group_member/set`, { groupKey, userNames });
   }
 }

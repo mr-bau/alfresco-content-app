@@ -105,6 +105,7 @@ export class MrbauTagDoneLinkedDocsDialogComponent extends MrbauBaseDialogCompon
   {
     if (result)
     {
+      await this.mrbauCommonService.ensureGroupsLoaded().catch(() => undefined);
       if (!this.mrbauCommonService.isTagManagerUser())
       {
         this.mrbauCommonService.showError("Keine ausreichende Berechtigung für Benutzer!");

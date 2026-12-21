@@ -11,6 +11,7 @@ import { CommonModule } from '@angular/common';
 import { ShowNavbarOverlayComponent } from '@mrbau/mrbau-common';
 import { MrbauMaintenanceComponent } from './mrbau-maintenance.component';
 import { MrbauWorkflowRulesComponent } from './mrbau-workflow-rules.component';
+import { MrbauGroupsComponent } from './mrbau-groups.component';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -22,6 +23,7 @@ import { MatTabsModule } from '@angular/material/tabs';
     ShowNavbarOverlayComponent,
     MrbauMaintenanceComponent,
     MrbauWorkflowRulesComponent,
+    MrbauGroupsComponent,
     MatButtonModule, MatIconModule,
     MatInputModule,
     MatTabsModule,
@@ -59,37 +61,40 @@ import { MatTabsModule } from '@angular/material/tabs';
           </ng-template>
         </mat-tab>
         <mat-tab label="Gruppen">
+          <ng-template matTabContent>
+            <div class="mrbau-settings-tab">
+              <mrbau-groups [canEdit]="isUserAllowedMaintenance"/>
+            </div>
+          </ng-template>
+        </mat-tab>
+        <!-- super users only -->
+        <mat-tab *ngIf="isUserAllowedMaintenance" label="Admin">
           <div class="mrbau-settings-tab">
-            <p class="mrbau-rules-hint">Noch keine Inhalte.</p>
+            <h2>Zuständige Mitarbeiter Ändern</h2>
+            <div style="display:flex;gap:10px">
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceUserProject()" matTooltip="Mitarbeiter für alle Projekte ändern">Für Projekte ändern</button>
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceUserTasks()" matTooltip="Mitarbeiter für alle Aufgaben ändern (requires Admin)">Für Aufgaben ändern (ADMIN)</button>
+            </div>
+            <mrbau-maintenance-tasks/>
+            <h2>Test</h2>
+            <div style="display:flex;gap:10px">
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="massReplaceAuditor()" matTooltip="massReplaceAuditor">massReplaceAuditor</button>
+
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="replaceCompanyInfo()" matTooltip="ReplaceCompanyInfo">ReplaceCompanyInfo</button>
+
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceSpecific()" matTooltip="Mass Replace Specific">Mass Replace Specific</button>
+
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonFixDocumentNameByCompanyProperty()" matTooltip="Fix Document Name By Company Property">Fix Document Name By Company Property</button>
+
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="patchTaskCategories()" matTooltip="Patch Task Categories">Patch Task Categories</button>
+<!--
+              <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMovePausedDocuments()" matTooltip="Move Paused Documents">Move Paused Documents</button>
+-->
+            </div>
           </div>
         </mat-tab>
       </mat-tab-group>
-
-      <div *ngIf="isUserAllowedMaintenance; else elseBlock">
-        <h2>Zuständige Mitarbeiter Ändern</h2>
-        <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceUserProject()" matTooltip="Mitarbeiter für alle Projekte ändern">Für Projekte ändern</button>
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceUserTasks()" matTooltip="Mitarbeiter für alle Aufgaben ändern (requires Admin)">Für Aufgaben ändern (ADMIN)</button>
-        </div>
-        <mrbau-maintenance-tasks/>
-        <h2>Test</h2>
-        <div style="display:flex;gap:10px">
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="massReplaceAuditor()" matTooltip="massReplaceAuditor">massReplaceAuditor</button>
-
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="replaceCompanyInfo()" matTooltip="ReplaceCompanyInfo">ReplaceCompanyInfo</button>
-
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMassReplaceSpecific()" matTooltip="Mass Replace Specific">Mass Replace Specific</button>
-
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonFixDocumentNameByCompanyProperty()" matTooltip="Fix Document Name By Company Property">Fix Document Name By Company Property</button>
-
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="patchTaskCategories()" matTooltip="Patch Task Categories">Patch Task Categories</button>
-<!--
-          <button mat-raised-button type="button" class="mat-flat-button mat-button-base mat-warn" color="warn" (click)="buttonMovePausedDocuments()" matTooltip="Move Paused Documents">Move Paused Documents</button>
--->
-        </div>
-
-      </div>
-      <ng-template #elseBlock>Zugriff nicht erlaubt.</ng-template>
+      <ng-template #elseBlock><span *ngIf="groupsChecked">Zugriff nicht erlaubt.</span></ng-template>
     </div>
   `,
   styleUrls: ['./mrbau-settings.component.scss'],
@@ -97,10 +102,17 @@ import { MatTabsModule } from '@angular/material/tabs';
 export class MrbauSettingsComponent implements OnInit {
   isUserAllowed = false;
   isUserAllowedMaintenance = false;
+  groupsChecked = false; // avoids "Zugriff nicht erlaubt" while the groups are loading
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
+    try {
+      await this.mrbauCommonService.ensureGroupsLoaded();
+    } catch (error) {
+      this.mrbauCommonService.showError(error);
+    }
     this.isUserAllowed = this.mrbauCommonService.isSettingsUser();
     this.isUserAllowedMaintenance = this.mrbauCommonService.isSuperUser();
+    this.groupsChecked = true;
   }
 
   constructor(

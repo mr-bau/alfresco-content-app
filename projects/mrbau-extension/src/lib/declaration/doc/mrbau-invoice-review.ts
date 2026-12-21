@@ -81,7 +81,7 @@ export type MRBauResolvedAreaRoles = Record<MRBauAreaRoleField, IMRBauResolvedAr
 
 export interface IMRBauReviewRuleData extends Partial<Record<MRBauReviewStepKey, MRBauReviewStepDecision | undefined>> {
   mrba_reviewRuleId?: number;
-  documentType: string;
+  documentType?: string | null; // null = all document types
   mrba_pattern: string; // '' = default rule
   invoiceCategory?: string | null; // null = all
   invoiceType?: string | null; // null = all
@@ -124,7 +124,7 @@ export function resolveAreaRoles(rows: IMRBauAreaRoleData[], kt: string): MRBauR
 const isRuleActive = (rule: IMRBauReviewRuleData) => rule.active === undefined || rule.active === null || Boolean(Number(rule.active));
 
 const matchesCase = (rule: IMRBauReviewRuleData, c: IMRBauReviewRuleCase) =>
-  rule.documentType === c.documentType &&
+  (isEmptyValue(rule.documentType) || rule.documentType === c.documentType) &&
   (isEmptyValue(rule.invoiceCategory) || rule.invoiceCategory === c.invoiceCategory) &&
   (isEmptyValue(rule.invoiceType) || rule.invoiceType === c.invoiceType);
 
@@ -135,7 +135,7 @@ const matchesAmount = (rule: IMRBauReviewRuleData, netAmountCents: number) =>
 /**
  * Rule result per step for a document.
  * If there is at least one active area rule for the case (document type + prefix + category + type), only area
- * rules apply, otherwise the default rules (empty prefix). The amount range decides whether a rule triggers.
+ * rules apply, otherwise the default rules (empty prefix). Empty document type / category / type = all. The amount range decides whether a rule triggers.
  * Per step: 'skip' if a triggered rule skips it (skip wins), else 'require' if a triggered rule requires it, else null.
  */
 export function evaluateReviewRules(rows: IMRBauReviewRuleData[], c: IMRBauReviewRuleCase): MRBauReviewRuleResult {
@@ -215,7 +215,7 @@ function previousStepsForSamePersonCheck(step: IMRBauReviewStep): IMRBauReviewSt
     case 'control':
       return MRBAU_REVIEW_STEPS.filter((s) => s.kind === 'review');
     case 'approval':
-      return MRBAU_REVIEW_STEPS.filter((s, i) => i < index);
+      return MRBAU_REVIEW_STEPS.slice(0, index);
     default:
       // site manager review: not again if the technician review was done by the same user
       return step.key === 'siteManagerReview' ? MRBAU_REVIEW_STEPS.filter((s) => s.key === 'technicianReview') : [];

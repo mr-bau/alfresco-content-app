@@ -3,7 +3,9 @@ import { NodesApiService, ContentService, AlfrescoApiService } from '@alfresco/a
 import { PeopleContentService, EcmUserModel, SearchService } from '@alfresco/adf-content-services';
 import { CommentModel, NotificationService, AuthenticationService, ADF_COMMENTS_SERVICE, } from '@alfresco/adf-core';
 import { NodeBodyUpdate, NodeEntry, PersonEntry, Node, SearchRequest, ResultSetPaging, CommentEntry, CommentsApi, NodesApi, NodesIncludeQuery, ResultNode } from '@alfresco/js-api';
-import { Observable, shareReplay, Subject } from 'rxjs';
+import { from, Observable, shareReplay, Subject, switchMap } from 'rxjs';
+import { MrbauGroupService } from './mrbau-group.service';
+import { MRBauGroupKey, MRBAU_DEFAULT_TAGS, MRBAU_TAG_ABFALLWIRTSCHAFT, MRBAU_TAG_BAUHOF, MRBAU_TAG_ERLEDIGT, MRBAU_TAG_WEITERVERRECHNUNG, MRBAU_TAG_WEITERVERRECHNUNG_DONE } from '../declaration/mrbau-groups';
 import { EMRBauTaskCategory, EMRBauTaskStatus, MRBauTask } from '../declaration/mrbau-task-declarations';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { CONST } from '../declaration/mrbau-global-declarations';
@@ -51,7 +53,8 @@ export class MrbauCommonService {
     private mrbauDbService: MrbauDbService,
     private searchService : SearchService,
     private mrbauExportService : MrbauExportService,
-    private alfrescoApiService: AlfrescoApiService
+    private alfrescoApiService: AlfrescoApiService,
+    private mrbauGroupService : MrbauGroupService,
     ) {
       CONST;
     }
@@ -145,69 +148,35 @@ export class MrbauCommonService {
     return this.contentService.getContentUrl(avatarId);
   }
 
+  // user groups: members in the mysql app, definitions in declaration/mrbau-groups.ts (see MrbauGroupService)
+
   isSuperUser() : boolean {
-    const userName = this.authenticationService.getUsername().toLowerCase();
-    //console.log(userName);
-    return (userName == 'admin' || userName == 'wolfgang moser');
+    return this.mrbauGroupService.isMember('SUPER_USER');
   }
 
   isMRSigningUser() : boolean {
-    const user = this.authenticationService.getUsername().toLowerCase();
-    if (this.isSuperUser()) {
-      return true;
-    }
-    if (user == "koberer") {
-      return true;
-    }
-    return false;
+    return this.mrbauGroupService.isMember('MR_SIGNING_USER');
   }
 
   isOrderPostUser() : boolean {
-    const user = this.authenticationService.getEcmUsername().toLowerCase();
-    if (this.isSuperUser()) {
-      return true;
-    }
-    if (user == "skofitsch" ||
-        user == "koberer" ||
-        user == "vaschauner" ||
-        user == "daniel" ||
-        user == "koestenbaumer"
-        )
-    {
-      return true;
-    }
-    return false;
+    return this.mrbauGroupService.isMember('ORDER_POST_USER');
   }
 
   isSettingsUser() : boolean {
-    const user = this.authenticationService.getEcmUsername().toLowerCase();
-    if (this.isSuperUser()) {
-      return true;
-    }
-    if (user == "skofitsch" ||
-        user == "koberer" ||
-        user == "vaschauner" ||
-        user == "daniel"
-        )
-    {
-      return true;
-    }
-    return false;
+    return this.mrbauGroupService.isMember('SETTINGS_USER');
   }
 
   isTagManagerUser() : boolean {
-    const user = this.authenticationService.getEcmUsername().toLowerCase();
-    if (this.TAG_USER[user as keyof typeof this.TAG_USER])
-      return true;
-    return this.isSuperUser();
+    return this.mrbauGroupService.isTagManager();
   }
 
   isFinishNowUser() : boolean {
-    const user = this.authenticationService.getEcmUsername().toLowerCase();
-    if (user == "freithofer") {
-      return true;
-    }
-    return this.isSettingsUser();
+    return this.mrbauGroupService.isMember('FINISH_NOW_USER');
+  }
+
+  /** Waits until the user groups are loaded - for code that evaluates a group only once. */
+  ensureGroupsLoaded() : Promise<void> {
+    return this.mrbauGroupService.ensureLoaded();
   }
 
   //getTaskRootPath() : Promise<NodeEntry> {
@@ -218,31 +187,28 @@ export class MrbauCommonService {
     return this.contentApiService.getNode(nodeId, opts);
   }
 
-  // TODO move the user lists to mrbau_db (administration tab "Gruppen")
-  // elevated auditors: approval (old workflow) and division manager approval
-  static readonly ELEVATED_AUDITORS = ['mosera', 'wolfgang moser', 'strohmayer', 'janesch', 'scharner', 'rauter', 'kogler', 'mosermoessler'];
-  // managing directors: managing director approval
-  static readonly MANAGING_DIRECTORS = ['strohmayer', 'janesch', 'mosera', 'mosermoessler'];
-
   getElevatedAuditorsObservable() : Observable<EcmUserModel[]> {
-    return this.getPeopleFromListObservable(MrbauCommonService.ELEVATED_AUDITORS);
+    return this.getPeopleFromGroupObservable('ELEVATED_AUDITORS');
   }
 
   getManagingDirectorsObservable() : Observable<EcmUserModel[]> {
-    return this.getPeopleFromListObservable(MrbauCommonService.MANAGING_DIRECTORS);
+    return this.getPeopleFromGroupObservable('MANAGING_DIRECTORS');
   }
 
-  private getPeopleFromListObservable(userNames : string[]) : Observable<EcmUserModel[]> {
-    return new Observable(observer => {
-      this.peopleContentService.listPeople({skipCount : 0, maxItems : 999, sorting : { orderBy: "firstName", direction: "ASC"}}).subscribe(
-        data => {
-          const result = data.entries.filter(p => userNames.includes(p.id.toLocaleLowerCase()));
-          observer.next(result)
-        },
-        err  => observer.error(err),
-        ()   => observer.complete(),
-      );
-    });
+  private getPeopleFromGroupObservable(group : MRBauGroupKey) : Observable<EcmUserModel[]> {
+    return from(this.mrbauGroupService.ensureLoaded()).pipe(switchMap(() => {
+      const userNames = this.mrbauGroupService.getMembers(group);
+      return new Observable<EcmUserModel[]>(observer => {
+        this.peopleContentService.listPeople({skipCount : 0, maxItems : 999, sorting : { orderBy: "firstName", direction: "ASC"}}).subscribe(
+          data => {
+            const result = data.entries.filter(p => userNames.includes(p.id.toLocaleLowerCase()));
+            observer.next(result)
+          },
+          err  => observer.error(err),
+          ()   => observer.complete(),
+        );
+      });
+    }));
   }
 
   private peopleCache$: Observable<EcmUserModel[]> | null = null;
@@ -1468,45 +1434,17 @@ export class MrbauCommonService {
   )
   }
 
-  readonly DEFAULT_TAG_ERLEDIGT = 'Erledigt';
-  readonly DEFAULT_TAG_ABFALLWIRTSCHAFT = 'Abfallwirtschaft';
-  readonly DEFAULT_TAG_BAUHOF = 'Bauhof';
-  readonly DEFAULT_TAG_WEITERVERRECHNUNG = 'Weiterverrechnung';
-  readonly DEFAULT_TAG_WEITERVERRECHNUNG_DONE = 'Weiterverrechnung Erledigt';
-  readonly DEFAULT_TAGS = [this.DEFAULT_TAG_ABFALLWIRTSCHAFT, this.DEFAULT_TAG_BAUHOF, this.DEFAULT_TAG_ERLEDIGT, this.DEFAULT_TAG_WEITERVERRECHNUNG, this.DEFAULT_TAG_WEITERVERRECHNUNG_DONE];
+  readonly DEFAULT_TAG_ERLEDIGT = MRBAU_TAG_ERLEDIGT;
+  readonly DEFAULT_TAG_ABFALLWIRTSCHAFT = MRBAU_TAG_ABFALLWIRTSCHAFT;
+  readonly DEFAULT_TAG_BAUHOF = MRBAU_TAG_BAUHOF;
+  readonly DEFAULT_TAG_WEITERVERRECHNUNG = MRBAU_TAG_WEITERVERRECHNUNG;
+  readonly DEFAULT_TAG_WEITERVERRECHNUNG_DONE = MRBAU_TAG_WEITERVERRECHNUNG_DONE;
+  readonly DEFAULT_TAGS = MRBAU_DEFAULT_TAGS;
   readonly HIDDEN_TAGS = ['Covid','Oemag','Ökofit'];
-  private readonly TAG_GROUP_BAUHOF = [this.DEFAULT_TAG_ERLEDIGT, this.DEFAULT_TAG_BAUHOF, this.DEFAULT_TAG_ABFALLWIRTSCHAFT];
-  private readonly TAG_GROUP_WEITERVERRECHNUNG = [this.DEFAULT_TAG_WEITERVERRECHNUNG, this.DEFAULT_TAG_WEITERVERRECHNUNG_DONE];
-  private readonly TAG_USER = {
-    'admin' : this.DEFAULT_TAGS,
-    'wolfgang moser' : this.DEFAULT_TAGS,
-    'skofitsch' : this.DEFAULT_TAGS,
 
-    //'koberer' : this.TAG_GROUP_BAUHOF,
-
-    'freithofer' : this.TAG_GROUP_BAUHOF,
-    'vaschauner' : this.TAG_GROUP_BAUHOF,
-    'daniel' : this.TAG_GROUP_BAUHOF,
-
-    'neidhart' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'strohmayer' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'janesch' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'scharner' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'elf' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'erlacher' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'grillenberger' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'prokshi' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'salek' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'candir' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'altschach' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'zima' : this.TAG_GROUP_WEITERVERRECHNUNG,
-    'toemboel' : this.TAG_GROUP_WEITERVERRECHNUNG,
-
-  }
-
-  getMyTags() : string[] {
-    const user = this.authenticationService.getEcmUsername().toLowerCase();
-    return this.TAG_USER[user as keyof typeof this.TAG_USER];
+  /** Tags the current user may set (tag groups), undefined if the user is in no tag group. */
+  getMyTags() : string[] | undefined {
+    return this.mrbauGroupService.getTagsForCurrentUser();
   }
   getAllTheTags() {
     return this.tagService.getAllTheTags().toPromise();

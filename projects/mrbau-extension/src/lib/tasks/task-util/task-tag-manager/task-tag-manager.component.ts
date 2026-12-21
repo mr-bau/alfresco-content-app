@@ -87,6 +87,7 @@ export class TaskTagManagerComponent {
     }
 
     try {
+      await this.mrbauCommonService.ensureGroupsLoaded();
       this.isTagManagerUser = this.mrbauCommonService.isTagManagerUser();
       const myTags = this.mrbauCommonService.getMyTags() || [];
       if (this.tagListButtonsData == null)

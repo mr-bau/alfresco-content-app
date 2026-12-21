@@ -83,6 +83,7 @@ interface ITestStep { label: string; user: string; }
       Nach der formalen Prüfung: Zentrale sachliche Rechnungsprüfung, Prüfung Techniker, Prüfung Bauleiter, Zentrale Kontrolle,
       Freigabe Bereichsleiter, Freigabe GF, Buchen. Ohne Regel sind nur die Prüfungen durch Techniker und Bauleiter aktiv
       (sofern im Projekt gesetzt). Je Schritt kann eine Regel ihn verlangen oder überspringen, Überspringen hat Vorrang.
+      Regeln mit Dokument „alle“ gelten für Rechnung und Haftrücklass gleichermaßen (ebenso Kategorie und Typ „alle“).
       Gibt es für einen Fall (Dokument, Präfix, Kategorie, Typ) mindestens eine aktive Bereichsregel, gelten nur die Bereichsregeln, sonst die Default-Regeln.
       Betragsgrenzen beziehen sich auf den Netto-Betrag (geprüft, sonst laut Dokument): „ab“ einschließlich, „unter“ ausschließlich.
       Mindestens eine sachliche Prüfung erfolgt immer (Bauleiter, sonst Techniker, sonst Auswahl im Dialog).
@@ -218,7 +219,10 @@ export class MrbauWorkflowRulesComponent implements OnInit {
     return userName ? this.userDisplayNames.get(userName) || userName : '';
   }
 
-  documentTypeLabel(documentType: string): string {
+  documentTypeLabel(documentType: string | null | undefined): string {
+    if (!documentType) {
+      return 'alle';
+    }
     return REVIEW_DOCUMENT_TYPES.find((d) => d.value === documentType)?.label || documentType;
   }
 
@@ -355,8 +359,11 @@ export class MrbauWorkflowRulesComponent implements OnInit {
     }
     const all = [{ value: null, label: 'alle' }];
     // rules for other document types (created elsewhere) stay editable
-    const documentTypes = REVIEW_DOCUMENT_TYPES.some((d) => d.value === model.documentType)
-      ? REVIEW_DOCUMENT_TYPES : [...REVIEW_DOCUMENT_TYPES, { value: model.documentType, label: model.documentType }];
+    model.documentType = model.documentType || null;
+    const documentTypes: { value: string | null; label: string }[] = [{ value: null, label: 'alle (Rechnung und Haftrücklass)' }, ...REVIEW_DOCUMENT_TYPES];
+    if (model.documentType && !REVIEW_DOCUMENT_TYPES.some((d) => d.value === model.documentType)) {
+      documentTypes.push({ value: model.documentType, label: model.documentType });
+    }
     const row = (...fields: FormlyFieldConfig[]): FormlyFieldConfig => ({ fieldGroupClassName: 'flex-container-min-width', fieldGroup: fields });
     const amountField = (key: string, label: string): FormlyFieldConfig =>
       ({ className: 'flex-2', key, type: 'input', props: { label, description: 'leer = ohne Grenze', type: 'number', min: 0 } });
@@ -364,7 +371,7 @@ export class MrbauWorkflowRulesComponent implements OnInit {
       {
         fieldGroupClassName: 'flex-container-min-width',
         fieldGroup: [
-          row({ className: 'flex-4', key: 'documentType', type: 'select', props: { label: 'Dokument', options: documentTypes, required: true } }),
+          row({ className: 'flex-4', key: 'documentType', type: 'select', props: { label: 'Dokument', options: documentTypes } }),
           row(this.patternField()),
           row({ className: 'flex-4', key: 'invoiceCategory', type: 'select', props: { label: 'Rechnungskategorie', description: 'nur Rechnungen', options: [...all, ...this.categoryOptions] } }),
           row({ className: 'flex-4', key: 'invoiceType', type: 'select', props: { label: 'Rechnungstyp', options: [...all, ...this.typeOptions] } }),
@@ -381,7 +388,7 @@ export class MrbauWorkflowRulesComponent implements OnInit {
     }
     const cents = (amount: any) => (amount === null || amount === undefined || amount === '' ? null : Math.round(Number(amount) * 100));
     const data: IMrbauDbService_mrba_review_rule = {
-      documentType: result.documentType,
+      documentType: result.documentType || null,
       mrba_pattern: (result.mrba_pattern || '').trim(),
       invoiceCategory: result.invoiceCategory || null,
       invoiceType: result.invoiceType || null,

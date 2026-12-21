@@ -66,8 +66,10 @@ export class TaskMainComponent implements OnInit, CanComponentDeactivate {
   queryData() {
     this.loaderVisible = true;
     this.errorMessage = null;
-    this.mrbauCommonService.getCurrentUser().then(user => {
+    this.mrbauCommonService.getCurrentUser().then(async user => {
       this.currentUser = user.entry.id;
+      // groups are needed for the consistency checks of super users
+      await this.mrbauCommonService.ensureGroupsLoaded().catch((error) => console.error(error));
       this.initTaskCategories();
       this.loaderVisible = false;
     }).catch(error => {
