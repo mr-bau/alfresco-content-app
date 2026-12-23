@@ -99,8 +99,12 @@ export interface IMRBauReviewRuleCase {
 }
 
 export type MRBauReviewRuleResult = Record<MRBauReviewStepKey, MRBauReviewStepDecision> & {
+  /** 'area': at least one triggered rule with prefix, 'default': only rules without prefix, 'none': no rule triggered */
   source: 'area' | 'default' | 'none';
+  /** all triggered rules */
   matchedRuleIds: number[];
+  /** per step the rules that decided it (most specific rules with a statement for the step) */
+  decidedBy: Partial<Record<MRBauReviewStepKey, number[]>>;
 };
 
 const isEmptyValue = (value: unknown) => value === undefined || value === null || value === '';
@@ -133,24 +137,49 @@ const matchesAmount = (rule: IMRBauReviewRuleData, netAmountCents: number) =>
   (isEmptyValue(rule.maxNetAmountCents) || netAmountCents < Number(rule.maxNetAmountCents));
 
 /**
+ * Specificity of a rule: first the length of the prefix (area rules before the default), then the number of
+ * further conditions (document type, invoice category, invoice type, amount range).
+ */
+export function ruleSpecificity(rule: IMRBauReviewRuleData): [number, number] {
+  const conditions = [
+    !isEmptyValue(rule.documentType),
+    !isEmptyValue(rule.invoiceCategory),
+    !isEmptyValue(rule.invoiceType),
+    !isEmptyValue(rule.minNetAmountCents) || !isEmptyValue(rule.maxNetAmountCents),
+  ].filter(Boolean).length;
+  return [(rule.mrba_pattern || '').length, conditions];
+}
+
+const compareSpecificity = (a: [number, number], b: [number, number]) => (a[0] - b[0]) || (a[1] - b[1]);
+
+/**
  * Rule result per step for a document.
- * If there is at least one active area rule for the case (document type + prefix + category + type), only area
- * rules apply, otherwise the default rules (empty prefix). Empty document type / category / type = all. The amount range decides whether a rule triggers.
- * Per step: 'skip' if a triggered rule skips it (skip wins), else 'require' if a triggered rule requires it, else null.
+ * A rule triggers if it is active and matches the case: prefix of the cost centre / cost unit (empty = default),
+ * document type, invoice category and invoice type (empty = all) and the amount range.
+ * Per step only the triggered rules with a statement for the step ('require' or 'skip') count, of these the most
+ * specific ones decide (ruleSpecificity); if several are equally specific, 'skip' wins. No statement -> null.
  */
 export function evaluateReviewRules(rows: IMRBauReviewRuleData[], c: IMRBauReviewRuleCase): MRBauReviewRuleResult {
-  const active = rows.filter(isRuleActive);
-  const areaRules = active.filter((rule) => !isEmptyValue(rule.mrba_pattern) && c.kt.startsWith(rule.mrba_pattern) && matchesCase(rule, c));
-  const defaultRules = active.filter((rule) => isEmptyValue(rule.mrba_pattern) && matchesCase(rule, c));
-  const applicable = areaRules.length > 0 ? areaRules : defaultRules;
-  const triggered = applicable.filter((rule) => matchesAmount(rule, c.netAmountCents));
+  const triggered = rows.filter((rule) => isRuleActive(rule)
+    && (isEmptyValue(rule.mrba_pattern) || c.kt.startsWith(rule.mrba_pattern))
+    && matchesCase(rule, c)
+    && matchesAmount(rule, c.netAmountCents));
+  const ids = (rules: IMRBauReviewRuleData[]) => rules.map((rule) => rule.mrba_reviewRuleId).filter((id): id is number => id !== undefined);
   const result = {
-    source: areaRules.length > 0 ? 'area' : (defaultRules.length > 0 ? 'default' : 'none'),
-    matchedRuleIds: triggered.map((rule) => rule.mrba_reviewRuleId).filter((id): id is number => id !== undefined),
+    source: triggered.some((rule) => !isEmptyValue(rule.mrba_pattern)) ? 'area' : (triggered.length > 0 ? 'default' : 'none'),
+    matchedRuleIds: ids(triggered),
+    decidedBy: {},
   } as MRBauReviewRuleResult;
   for (const step of MRBAU_REVIEW_STEPS) {
-    const values = triggered.map((rule) => rule[step.key]);
-    result[step.key] = values.includes('skip') ? 'skip' : (values.includes('require') ? 'require' : null);
+    const candidates = triggered.filter((rule) => rule[step.key] === 'require' || rule[step.key] === 'skip');
+    if (candidates.length === 0) {
+      result[step.key] = null;
+      continue;
+    }
+    const best = candidates.map(ruleSpecificity).reduce((max, spec) => compareSpecificity(spec, max) > 0 ? spec : max);
+    const winners = candidates.filter((rule) => compareSpecificity(ruleSpecificity(rule), best) === 0);
+    result[step.key] = winners.some((rule) => rule[step.key] === 'skip') ? 'skip' : 'require';
+    result.decidedBy[step.key] = ids(winners);
   }
   return result;
 }
@@ -268,6 +297,27 @@ export function previousReviewEntry(currentStatus: number, entries: IMRBauReview
       continue;
     }
     return entries[i];
+  }
+  return null;
+}
+
+// --- after accounting: booked (221) -> send invoice correction (223) -> workflow all set (207) ---
+// The users who completed 206 / 221 / 223 are recorded in mrbt:reviewedBy as well (for "Zurück").
+
+/** Fixed user for booked invoices (waiting for payment). */
+export const MRBAU_BOOKED_TASK_USER = 'admin';
+
+/** True if the task went through the invoice review workflow (tasks of the old workflow continue as before). */
+export function hasInvoiceReviewEntries(entries: IMRBauReviewEntry[]): boolean {
+  return entries.some((e) => isReviewStatus(e.status));
+}
+
+/** Last completed entry with one of the statuses, null if none. */
+export function lastEntryOf(entries: IMRBauReviewEntry[], statuses: number[]): IMRBauReviewEntry | null {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (statuses.includes(entries[i].status)) {
+      return entries[i];
+    }
   }
   return null;
 }

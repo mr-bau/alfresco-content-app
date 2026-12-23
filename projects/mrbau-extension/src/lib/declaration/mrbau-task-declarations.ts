@@ -30,6 +30,10 @@ export const enum EMRBauTaskStatus {
   STATUS_CENTRAL_CONTROL            = 218,
   STATUS_DIVISION_MANAGER_APPROVAL  = 219,
   STATUS_MANAGING_DIRECTOR_APPROVAL = 220,
+  // after accounting (invoices and liability escrows of the invoice review workflow)
+  STATUS_BOOKED                     = 221,
+  STATUS_PAID                       = 222, // reserved for the payment journal sync
+  STATUS_SEND_INVOICE_CORRECTION    = 223,
 
   // -- numbers above STATUS_NOTIFY_DONE do not show modifications UI except done/reject
   STATUS_NOTIFY_DONE      = 8000,
@@ -90,6 +94,9 @@ export const MRBauTaskStatusDefinition = new Map<number, MRBauTaskStatusData>([
   [EMRBauTaskStatus.STATUS_CENTRAL_CONTROL, {state: EMRBauTaskStatus.STATUS_CENTRAL_CONTROL, stateAsString: "STATUS_CENTRAL_CONTROL", label: 'Zentrale Kontrolle'}],
   [EMRBauTaskStatus.STATUS_DIVISION_MANAGER_APPROVAL, {state: EMRBauTaskStatus.STATUS_DIVISION_MANAGER_APPROVAL, stateAsString: "STATUS_DIVISION_MANAGER_APPROVAL", label: 'Freigabe Bereichsleiter'}],
   [EMRBauTaskStatus.STATUS_MANAGING_DIRECTOR_APPROVAL, {state: EMRBauTaskStatus.STATUS_MANAGING_DIRECTOR_APPROVAL, stateAsString: "STATUS_MANAGING_DIRECTOR_APPROVAL", label: 'Freigabe GF'}],
+  [EMRBauTaskStatus.STATUS_BOOKED, {state: EMRBauTaskStatus.STATUS_BOOKED, stateAsString: "STATUS_BOOKED", label: 'Gebucht – warte auf Zahlung'}],
+  [EMRBauTaskStatus.STATUS_PAID, {state: EMRBauTaskStatus.STATUS_PAID, stateAsString: "STATUS_PAID", label: 'Bezahlt'}],
+  [EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION, {state: EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION, stateAsString: "STATUS_SEND_INVOICE_CORRECTION", label: 'Rechnungskorrektur aussenden'}],
 
   [EMRBauTaskStatus.STATUS_NOTIFY_DONE, {state: EMRBauTaskStatus.STATUS_NOTIFY_DONE, stateAsString: "STATUS_NOTIFY_DONE", label: 'Erledigt'}],
   [EMRBauTaskStatus.STATUS_NOTIFY_APPROVED, {state: EMRBauTaskStatus.STATUS_NOTIFY_APPROVED, stateAsString: "STATUS_NOTIFY_APPROVED", label: 'Genehmigt'}],

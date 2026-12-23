@@ -115,6 +115,26 @@ export function invoiceReviewSteps(model: MrbauArchiveModel, options: IInvoiceRe
     s.kind === 'review' ? (data) => model.mrbauWorkflowService.invoiceVerificationPrefillValues(data) : undefined));
 }
 
+/**
+ * After the invoice review workflow: accounting (206) -> booked (221, admin) -> send invoice correction (223,
+ * creator of the task, optional) -> workflow all set (207). Tasks of the old workflow go from 206 to 207 as before.
+ * Replaces the steps STATUS_ACCOUNTING and STATUS_ALL_SET of the document type.
+ */
+export function paymentSteps(model: MrbauArchiveModel): IMRBauWorkflowState[] {
+  // read the service lazily: the document types are created before model.mrbauWorkflowService is assigned
+  const svc = () => model.mrbauWorkflowService;
+  return [
+    step(EMRBauTaskStatus.STATUS_ACCOUNTING, (data) => svc().getNextStateFromAccounting(data), toPrevInvoiceReviewStep(model, EMRBauTaskStatus.STATUS_ACCOUNTING)),
+    step(EMRBauTaskStatus.STATUS_BOOKED, (data) => svc().getNextStateFromBooked(data), (data) => svc().getPrevStateFromBooked(data)),
+    // no "Zurück" - the invoice has already been paid
+    step(EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION, (data) => svc().getNextStateFromInvoiceCorrection(data), EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION),
+    step(EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_FINISHED, async (data) => {
+      const prev = isAuftraggeberDocument(model, data) ? await svc().getPrevStateFromAllSet(data) : null;
+      return prev ?? { state: isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_ACCOUNTING : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2 };
+    }),
+  ];
+}
+
 /** STATUS_PAUSED: the task stays paused. */
 export function pausedStep(): IMRBauWorkflowState {
   return step(EMRBauTaskStatus.STATUS_PAUSED, EMRBauTaskStatus.STATUS_PAUSED, EMRBauTaskStatus.STATUS_PAUSED);

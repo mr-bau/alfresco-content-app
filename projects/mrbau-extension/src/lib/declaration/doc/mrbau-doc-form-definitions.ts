@@ -102,6 +102,7 @@ const INVOICE_APPROVAL_STEP_FORMS: Record<string, string> = {
  * - review steps: like STATUS_INVOICE_VERIFICATION (verification values are entered / corrected)
  * - central control and approvals: like STATUS_FINAL_APPROVAL (read only) with a step header and the
  *   "Prüfwerte korrigieren" dialog for exceptional cases
+ * - booked (decision close / invoice correction) and send invoice correction: amounts read only
  */
 export function addInvoiceReviewForms<T extends { mrbauFormDefinitions: { [key: string]: { formlyFieldConfigs: string[]; mandatoryRequiredProperties: string[] } } | null }>(docType: T): T {
   const forms = docType.mrbauFormDefinitions;
@@ -119,5 +120,15 @@ export function addInvoiceReviewForms<T extends { mrbauFormDefinitions: { [key: 
     fields.splice(index >= 0 ? index + 1 : fields.length, 0, 'button_correct_verify_data');
     forms[name] = { formlyFieldConfigs: [header, ...fields], mandatoryRequiredProperties: [...approval.mandatoryRequiredProperties] };
   }
+  // after accounting: amounts read only (without the buttons of the approval form)
+  const amounts = approval.formlyFieldConfigs.filter((f) => !['workflow_invoice_approval', 'button_recalc_deduction'].includes(f));
+  forms['STATUS_BOOKED'] = {
+    formlyFieldConfigs: ['workflow_booked', 'element_booked_decision', ...amounts],
+    mandatoryRequiredProperties: ['ignore:bookedDecision'],
+  };
+  forms['STATUS_SEND_INVOICE_CORRECTION'] = {
+    formlyFieldConfigs: ['workflow_send_invoice_correction', ...amounts],
+    mandatoryRequiredProperties: [],
+  };
   return docType;
 }

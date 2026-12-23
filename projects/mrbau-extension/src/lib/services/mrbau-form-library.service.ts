@@ -1008,6 +1008,46 @@ export class MrbauFormLibraryService {
     },
   }
 
+  // after accounting: booked (221) and send invoice correction (223)
+  readonly workflow_booked : FormlyFieldConfig = {
+    key: 'mrbauFormlyAllSet',
+    type: 'mrbauFormlyAllSet',
+    props: {
+      icon : 'payments',
+      title : 'GEBUCHT – WARTE AUF ZAHLUNG',
+      subtitle : 'Nach der Zahlung auswählen: abschließen oder die Rechnungskorrektur an die Verwaltung (Ersteller der Aufgabe) weiterleiten.'
+    }
+  };
+
+  readonly element_booked_decision : FormlyFieldConfig = {
+    fieldGroupClassName: 'flex-container',
+    fieldGroup: [
+      {
+        className: 'flex-2',
+        key: 'ignore:bookedDecision', // decision only, not stored at the document (see MrbauWorkflowService.BOOKED_DECISION_KEY)
+        type: 'radio',
+        props: {
+          label: 'Nach der Zahlung',
+          required: true,
+          options: [
+            { value: 'close', label: 'Abschließen' },
+            { value: 'correction', label: 'Rechnungskorrektur an Verwaltung' },
+          ],
+        },
+      },
+    ]
+  };
+
+  readonly workflow_send_invoice_correction : FormlyFieldConfig = {
+    key: 'mrbauFormlyAllSet',
+    type: 'mrbauFormlyAllSet',
+    props: {
+      icon : 'send',
+      title : 'RECHNUNGSKORREKTUR AUSSENDEN',
+      subtitle : 'Die Rechnung wurde in der Prüfung korrigiert. Rechnungskorrektur an den Lieferanten aussenden und danach auf Weiterleiten klicken.'
+    }
+  };
+
   // invoice review workflow: correct the verification values in central control / approvals (exceptional cases)
   readonly button_correct_verify_data : FormlyFieldConfig =
   {

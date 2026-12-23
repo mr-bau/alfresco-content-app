@@ -449,7 +449,9 @@ export class TasksDetailNewDocumentComponent implements OnInit, AfterViewChecked
     else if (this.task.status == EMRBauTaskStatus.STATUS_FORMAL_REVIEW
           || this.task.status == EMRBauTaskStatus.STATUS_INVOICE_REVIEW
           || this.task.status == EMRBauTaskStatus.STATUS_FINAL_APPROVAL
-          || isReviewStatus(this.task.status))
+          || isReviewStatus(this.task.status)
+          || this.task.status == EMRBauTaskStatus.STATUS_BOOKED
+          || this.task.status == EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION)
     {
       this.taskBarButtonsNormal[lastIndex].text = "Weiterleiten";
       this.taskBarButtonsNormal[lastIndex].icon = "send";
@@ -653,6 +655,10 @@ export class TasksDetailNewDocumentComponent implements OnInit, AfterViewChecked
         return false;
       }
       if (this.task.status == EMRBauTaskStatus.STATUS_PAUSED) {
+        return false;
+      }
+      // the invoice has already been paid
+      if (this.task.status == EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION) {
         return false;
       }
       return this.task.status > EMRBauTaskStatus.STATUS_METADATA_EXTRACT_1;

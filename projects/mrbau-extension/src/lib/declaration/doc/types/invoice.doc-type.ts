@@ -4,7 +4,7 @@ import { DocumentCategoryGroups, EMRBauDocumentCategory, EMRBauDocumentCategoryG
 import type { IDocumentCategoryGroupData } from '../mrbau-doc-enums';
 import { addInvoiceReviewForms, METADATA_EXTRACT_1_FORM_DEFINITION } from '../mrbau-doc-form-definitions';
 import type { IMRBauDocumentType } from '../mrbau-doc-interfaces';
-import { cloneMetadataOnEnter, duplicateCheckStep, duplicateResolveStep, finishedStep, invoiceReviewSteps, isAuftraggeberDocument, linkDocumentsStep, step, toNextInvoiceReviewStep, toPrevInvoiceReviewStep, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
+import { cloneMetadataOnEnter, duplicateCheckStep, duplicateResolveStep, finishedStep, invoiceReviewSteps, isAuftraggeberDocument, linkDocumentsStep, paymentSteps, step, toNextInvoiceReviewStep, withNewElevatedUser, withNewUser } from '../mrbau-workflow-steps';
 import type { IInvoiceReviewOptions } from '../mrbau-workflow-steps';
 
 const INVOICE_REVIEW_OPTIONS: IInvoiceReviewOptions = { recalculateDueDate: true };
@@ -56,8 +56,7 @@ export function createInvoiceDocType(model: MrbauArchiveModel): IMRBauDocumentTy
       step(EMRBauTaskStatus.STATUS_INVOICE_REVIEW, withNewElevatedUser(model, EMRBauTaskStatus.STATUS_FINAL_APPROVAL), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
       step(EMRBauTaskStatus.STATUS_FINAL_APPROVAL, withNewUser(model, EMRBauTaskStatus.STATUS_ACCOUNTING), EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION),
       ...invoiceReviewSteps(model, INVOICE_REVIEW_OPTIONS),
-      step(EMRBauTaskStatus.STATUS_ACCOUNTING, EMRBauTaskStatus.STATUS_ALL_SET, toPrevInvoiceReviewStep(model, EMRBauTaskStatus.STATUS_ACCOUNTING)),
-      step(EMRBauTaskStatus.STATUS_ALL_SET, EMRBauTaskStatus.STATUS_FINISHED, async (data) => ({ state: isAuftraggeberDocument(model, data) ? EMRBauTaskStatus.STATUS_ACCOUNTING : EMRBauTaskStatus.STATUS_METADATA_EXTRACT_2 })),
+      ...paymentSteps(model),
       step(EMRBauTaskStatus.STATUS_INTERNAL_INVOICE_VIEW, EMRBauTaskStatus.STATUS_FINISHED, EMRBauTaskStatus.STATUS_FORMAL_REVIEW),
       finishedStep(),
     ]},

@@ -82,9 +82,10 @@ interface ITestStep { label: string; user: string; }
     <p class="mrbau-rules-hint">
       Nach der formalen Prüfung: Zentrale sachliche Rechnungsprüfung, Prüfung Techniker, Prüfung Bauleiter, Zentrale Kontrolle,
       Freigabe Bereichsleiter, Freigabe GF, Buchen. Ohne Regel sind nur die Prüfungen durch Techniker und Bauleiter aktiv
-      (sofern im Projekt gesetzt). Je Schritt kann eine Regel ihn verlangen oder überspringen, Überspringen hat Vorrang.
+      (sofern im Projekt gesetzt). Je Schritt kann eine Regel ihn verlangen oder überspringen („keine Angabe“ überlässt es den anderen Regeln).
       Regeln mit Dokument „alle“ gelten für Rechnung und Haftrücklass gleichermaßen (ebenso Kategorie und Typ „alle“).
-      Gibt es für einen Fall (Dokument, Präfix, Kategorie, Typ) mindestens eine aktive Bereichsregel, gelten nur die Bereichsregeln, sonst die Default-Regeln.
+      Je Schritt entscheidet die spezifischste zutreffende Regel: zuerst der längere Präfix (Bereich vor Default),
+      dann die Zahl der gesetzten Bedingungen (Dokument, Kategorie, Typ, Betragsgrenze). Bei gleich spezifischen Regeln hat Überspringen Vorrang.
       Betragsgrenzen beziehen sich auf den Netto-Betrag (geprüft, sonst laut Dokument): „ab“ einschließlich, „unter“ ausschließlich.
       Mindestens eine sachliche Prüfung erfolgt immer (Bauleiter, sonst Techniker, sonst Auswahl im Dialog).
       Die Prüfung durch den Bauleiter entfällt, wenn er schon als Techniker geprüft hat. Kontrolle und Freigaben entfallen, wenn die Person einen vorherigen Schritt schon bearbeitet hat.
@@ -140,7 +141,10 @@ interface ITestStep { label: string; user: string; }
       <div *ngIf="testProjectInfo">{{ testProjectInfo }}</div>
       <div *ngIf="testResult">
         Regeln: verlangt <b>{{ stepsLabel(testResult, 'require') }}</b>, übersprungen <b>{{ stepsLabel(testResult, 'skip') }}</b>
-        ({{ sourceLabels[testResult.source] }}<span *ngIf="testResult.matchedRuleIds.length">, ausgelöst durch {{ testResult.matchedRuleIds.length }} Regel(n)</span>)
+        ({{ sourceLabels[testResult.source] }}<span *ngIf="testResult.matchedRuleIds.length">, {{ testResult.matchedRuleIds.length }} Regel(n) treffen zu</span>)
+        <ul class="mrbau-rules-steps">
+          <li *ngFor="let d of decisions(testResult)">{{ d }}</li>
+        </ul>
       </div>
       <div *ngIf="testSteps">
         Ablauf (ohne Überspringen wegen gleicher Person):
@@ -168,9 +172,9 @@ export class MrbauWorkflowRulesComponent implements OnInit {
     managingDirector: 'GF',
   };
   readonly sourceLabels: Record<MRBauReviewRuleResult['source'], string> = {
-    area: 'Bereichsregeln',
-    default: 'Default-Regeln',
-    none: 'keine Regel für diesen Fall',
+    area: 'mit Bereichsregeln',
+    default: 'nur Default-Regeln',
+    none: 'keine Regel trifft zu',
   };
 
   testDocumentType = REVIEW_DOCUMENT_TYPES[0].value;
@@ -237,6 +241,21 @@ export class MrbauWorkflowRulesComponent implements OnInit {
   stepsLabel(r: Partial<Record<MRBauReviewStepKey, MrbauReviewStepDecision | undefined>>, decision: 'require' | 'skip'): string {
     const labels = MRBAU_REVIEW_STEPS.filter((s) => r[s.key] === decision).map((s) => s.label);
     return labels.length > 0 ? labels.join(', ') : '–';
+  }
+
+  /** test area: which rule decided which step */
+  decisions(result: MRBauReviewRuleResult): string[] {
+    const ruleLabel = (id: number) => {
+      const rule = this.reviewRules.find((r) => r.mrba_reviewRuleId === id);
+      if (!rule) {
+        return '#' + id;
+      }
+      const parts = [this.documentTypeLabel(rule.documentType), this.patternLabel(rule.mrba_pattern), rule.invoiceCategory || 'alle Kategorien', rule.invoiceType || 'alle Typen'];
+      const amount = this.amountLabel(rule);
+      return (rule.description ? rule.description + ': ' : '') + parts.join(' / ') + (amount !== '–' ? ' / ' + amount : '');
+    };
+    return MRBAU_REVIEW_STEPS.filter((s) => result[s.key] !== null).map((s) =>
+      `${s.label}: ${result[s.key] === 'skip' ? 'überspringen' : 'verlangen'} – entschieden durch ${(result.decidedBy[s.key] ?? []).map(ruleLabel).join('; ')}`);
   }
 
   skipsAllReviews(rule: IMrbauDbService_mrba_review_rule): boolean {

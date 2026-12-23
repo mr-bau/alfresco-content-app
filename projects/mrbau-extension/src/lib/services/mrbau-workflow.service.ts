@@ -4,7 +4,7 @@ import { EMRBauTaskStatus, IMRBauTaskStatusAndUser } from '../declaration/mrbau-
 import { MrbauCommonService } from './mrbau-common.service';
 import { MrbauConventionsService } from './mrbau-conventions.service';
 import { DocumentInvoiceCategories, DocumentInvoiceTypes, EMRBauInvoiceTypes, MRBauWorkflowStateCallbackData } from '../declaration/mrbau-doc-declarations';
-import { evaluateReviewRules, formatReviewEntry, IMRBauReviewContext, IMRBauReviewStep, getReviewStep, isAlreadyReviewedBy, nextReviewStep, parseReviewedBy, previousReviewEntry, resolveAreaRoles } from '../declaration/doc/mrbau-invoice-review';
+import { evaluateReviewRules, formatReviewEntry, hasInvoiceReviewEntries, IMRBauReviewContext, IMRBauReviewStep, getReviewStep, isAlreadyReviewedBy, lastEntryOf, MRBAU_BOOKED_TASK_USER, nextReviewStep, parseReviewedBy, previousReviewEntry, resolveAreaRoles } from '../declaration/doc/mrbau-invoice-review';
 import { MrbauDbService } from './mrbau-db.service';
 import { germanParseFloat } from '../form/mrbau-formly-validators';
 //import { EMRBauDuplicateResolveOptions, EMRBauDuplicateResolveResult } from '../form/mrbau-formly-duplicated-document.component';
@@ -159,6 +159,84 @@ export class MrbauWorkflowService {
       return { state: previous.status, userName };
     }
     return { state: currentStatus == EMRBauTaskStatus.STATUS_ACCOUNTING ? EMRBauTaskStatus.STATUS_INVOICE_VERIFICATION : EMRBauTaskStatus.STATUS_FORMAL_REVIEW };
+  }
+
+  // --- after accounting: 206 -> 221 booked (admin) -> 207 or 223 send invoice correction (creator) -> 207 ---
+
+  /** Form field of STATUS_BOOKED: decision of the admin */
+  static readonly BOOKED_DECISION_KEY = 'ignore:bookedDecision';
+  static readonly BOOKED_DECISION_CLOSE = 'close';
+  static readonly BOOKED_DECISION_CORRECTION = 'correction';
+
+  /**
+   * "Weiter" from accounting: tasks of the invoice review workflow go to "booked" (fixed user admin, due date =
+   * payment target), tasks of the old workflow go to "workflow all set" as before.
+   */
+  async getNextStateFromAccounting(data: MRBauWorkflowStateCallbackData) : Promise<IMRBauTaskStatusAndUser> {
+    const task = data.taskDetailNewDocument.task!;
+    const reviewedBy = await this.getTaskReviewedBy(task.id);
+    if (!hasInvoiceReviewEntries(parseReviewedBy(reviewedBy))) {
+      return { state: EMRBauTaskStatus.STATUS_ALL_SET };
+    }
+    reviewedBy.push(formatReviewEntry(EMRBauTaskStatus.STATUS_ACCOUNTING, this.mrbauCommonService.getCurrentEcmUserName()));
+    const paymentDate = data.taskDetailNewDocument.taskNode?.properties?.['mrba:paymentDateNetValue'];
+    if (paymentDate) {
+      const dueDate = new Date(paymentDate);
+      await this.mrbauCommonService.updateTaskDueDate(task.id, dueDate);
+      task.updateDueDate(dueDate);
+    }
+    return { state: EMRBauTaskStatus.STATUS_BOOKED, userName: MRBAU_BOOKED_TASK_USER, reviewedBy };
+  }
+
+  /** "Weiter" from booked: close (207, stays with the admin) or send an invoice correction (223, creator of the task). */
+  async getNextStateFromBooked(data: MRBauWorkflowStateCallbackData) : Promise<IMRBauTaskStatusAndUser> {
+    const task = data.taskDetailNewDocument.task!;
+    const decision = data.taskDetailNewDocument.model?.[MrbauWorkflowService.BOOKED_DECISION_KEY];
+    if (decision !== MrbauWorkflowService.BOOKED_DECISION_CLOSE && decision !== MrbauWorkflowService.BOOKED_DECISION_CORRECTION) {
+      throw new Error('Bitte auswählen: Abschließen oder Rechnungskorrektur an Verwaltung');
+    }
+    const reviewedBy = await this.getTaskReviewedBy(task.id);
+    reviewedBy.push(formatReviewEntry(EMRBauTaskStatus.STATUS_BOOKED, this.mrbauCommonService.getCurrentEcmUserName()));
+    if (decision === MrbauWorkflowService.BOOKED_DECISION_CLOSE) {
+      return { state: EMRBauTaskStatus.STATUS_ALL_SET, reviewedBy };
+    }
+    const creator = task.createdUser?.id;
+    if (!creator) {
+      throw new Error('Ersteller der Aufgabe unbekannt - Rechnungskorrektur kann nicht zugewiesen werden.');
+    }
+    return { state: EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION, userName: creator, reviewedBy };
+  }
+
+  /** "Weiter" from send invoice correction: workflow all set (stays with the same user). */
+  async getNextStateFromInvoiceCorrection(data: MRBauWorkflowStateCallbackData) : Promise<IMRBauTaskStatusAndUser> {
+    const reviewedBy = await this.getTaskReviewedBy(data.taskDetailNewDocument.task!.id);
+    reviewedBy.push(formatReviewEntry(EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION, this.mrbauCommonService.getCurrentEcmUserName()));
+    return { state: EMRBauTaskStatus.STATUS_ALL_SET, reviewedBy };
+  }
+
+  /** "Zurück" from booked: accounting, user who booked preselected. */
+  async getPrevStateFromBooked(data: MRBauWorkflowStateCallbackData) : Promise<IMRBauTaskStatusAndUser> {
+    const entries = parseReviewedBy(await this.getTaskReviewedBy(data.taskDetailNewDocument.task!.id));
+    const booked = lastEntryOf(entries, [EMRBauTaskStatus.STATUS_ACCOUNTING]);
+    const userName = await this.mrbauCommonService.backWithNewUserConfirmDialog(booked?.userName, 'Zurück zu: Buchen');
+    return { state: EMRBauTaskStatus.STATUS_ACCOUNTING, userName };
+  }
+
+  /**
+   * "Zurück" from workflow all set: tasks that went through booked go back to send invoice correction (user
+   * preselected) or booked (admin); otherwise null - the caller keeps the previous behaviour.
+   */
+  async getPrevStateFromAllSet(data: MRBauWorkflowStateCallbackData) : Promise<IMRBauTaskStatusAndUser | null> {
+    const entries = parseReviewedBy(await this.getTaskReviewedBy(data.taskDetailNewDocument.task!.id));
+    const last = lastEntryOf(entries, [EMRBauTaskStatus.STATUS_BOOKED, EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION]);
+    if (!last) {
+      return null;
+    }
+    if (last.status == EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION) {
+      const userName = await this.mrbauCommonService.backWithNewUserConfirmDialog(last.userName, 'Zurück zu: Rechnungskorrektur aussenden');
+      return { state: EMRBauTaskStatus.STATUS_SEND_INVOICE_CORRECTION, userName };
+    }
+    return { state: EMRBauTaskStatus.STATUS_BOOKED, userName: MRBAU_BOOKED_TASK_USER };
   }
 
   private selectUserForReviewStep(step: IMRBauReviewStep, proposal: string | null | undefined) : Promise<string> {
